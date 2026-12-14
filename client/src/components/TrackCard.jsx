@@ -1,6 +1,7 @@
 import React from 'react';
-import { Play, Pause, Heart, Film, ListPlus, Plus } from 'lucide-react';
+import { Play, Pause, Heart, Film, ListPlus, Plus, Share2 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
 
 export default function TrackCard({
@@ -9,6 +10,7 @@ export default function TrackCard({
   isLiked,
   onToggleLike,
   onAddToPlaylist,
+  onNotify,
 }) {
   const { currentTrack, isPlaying, playTrack, togglePlay, addToQueue, jamRoom } = usePlayer();
   const isActive = currentTrack?._id === track._id;
@@ -80,6 +82,20 @@ export default function TrackCard({
         </button>
 
         <div className="flex items-center gap-1">
+          <button
+            onClick={() =>
+              shareLink({
+                title: track.title,
+                text: `Listen to ${track.title} on Sonic`,
+                url: `${window.location.origin}/?track=${track._id}`,
+                onCopied: onNotify,
+              })
+            }
+            className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"
+            title="Share"
+          >
+            <Share2 size={14} />
+          </button>
           <button
             onClick={() => addToQueue(track)}
             className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"

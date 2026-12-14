@@ -11,12 +11,13 @@ import {
   ListOrdered,
   Film,
   Radio,
+  Share2,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { formatTime } from '../utils/format';
+import { formatTime, shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
 
-export default function NowPlayingModal({ likedIds, onToggleLike }) {
+export default function NowPlayingModal({ likedIds, onToggleLike, onNotify }) {
   const {
     currentTrack,
     isPlaying,
@@ -120,15 +121,31 @@ export default function NowPlayingModal({ likedIds, onToggleLike }) {
               {currentTrack.artist || 'Single'}
             </p>
           </div>
-          <button
-            onClick={() => onToggleLike(currentTrack._id)}
-            className="p-2 rounded-full hover:bg-white/10 transition cursor-pointer shrink-0"
-          >
-            <Heart
-              size={22}
-              className={isLiked ? 'fill-[#FA243C] text-[#FA243C]' : 'text-white/60 hover:text-white'}
-            />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() =>
+                shareLink({
+                  title: currentTrack.title,
+                  text: `Listen to ${currentTrack.title} on Sonic`,
+                  url: `${window.location.origin}/?track=${currentTrack._id}`,
+                  onCopied: onNotify,
+                })
+              }
+              className="p-2 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition cursor-pointer"
+              title="Share"
+            >
+              <Share2 size={19} />
+            </button>
+            <button
+              onClick={() => onToggleLike(currentTrack._id)}
+              className="p-2 rounded-full hover:bg-white/10 transition cursor-pointer"
+            >
+              <Heart
+                size={22}
+                className={isLiked ? 'fill-[#FA243C] text-[#FA243C]' : 'text-white/60 hover:text-white'}
+              />
+            </button>
+          </div>
         </div>
 
         {/* Seek / Progress Bar */}
@@ -203,3 +220,4 @@ export default function NowPlayingModal({ likedIds, onToggleLike }) {
     </div>
   );
 }
+

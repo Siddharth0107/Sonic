@@ -12,8 +12,10 @@ import {
   Pencil,
   Globe,
   Lock,
+  Share2,
 } from 'lucide-react';
 import { api } from './api/client';
+import { shareLink } from './utils/format';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import Sidebar from './components/Sidebar';
 import PlayerBar from './components/PlayerBar';
@@ -30,7 +32,16 @@ import CoverArt from './components/CoverArt';
 import NowPlayingModal from './components/NowPlayingModal';
 
 function MainApp({ user, setUser }) {
-  const { playTrack, currentTrack, setQueue, jamRoom, playbackError, setPlaybackError } = usePlayer();
+  const {
+    playTrack,
+    currentTrack,
+    setQueue,
+    setShowNowPlaying,
+    jamRoom,
+    joinJam,
+    playbackError,
+    setPlaybackError,
+  } = usePlayer();
 
   const [activeView, setActiveView] = useState('home');
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(null);
@@ -43,7 +54,15 @@ function MainApp({ user, setUser }) {
   const [editingTrack, setEditingTrack] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
   const [playlistModal, setPlaylistModal] = useState({ open: false, mode: 'create', track: null });
-  const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
+  const [confirmState, setConfirmState] = useState({
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Delete',
+    variant: 'danger',
+    onConfirm: null,
+  });
+  const [sharedPlaylistObj, setSharedPlaylistObj] = useState(null);
   const [toast, setToast] = useState('');
 
   const notify = (msg) => {
@@ -85,6 +104,66 @@ function MainApp({ user, setUser }) {
     }
   }, [playbackError, setPlaybackError]);
 
+  // Handle shared deep links: ?track=ID, ?playlist=ID, ?jam=CODE
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedTrackId = params.get('track');
+    const sharedPlaylistId = params.get('playlist');
+    const sharedJamCode = params.get('jam');
+
+    if (!sharedTrackId && !sharedPlaylistId && !sharedJamCode) return;
+
+    if (sharedJamCode) {
+      const code = sharedJamCode.trim().toUpperCase();
+      window.history.replaceState(null, '', window.location.pathname);
+      setConfirmState({
+        open: true,
+        title: 'Join Live Jam?',
+        message: `You're invited to join Jam room "${code}". Would you like to join?`,
+        confirmLabel: 'Join Jam',
+        variant: 'primary',
+        onConfirm: async () => {
+          try {
+            await joinJam(code);
+            setActiveView('jam');
+            notify(`Joined Jam ${code}`);
+          } catch (err) {
+            notify(err.message);
+          }
+        },
+      });
+      return;
+    }
+
+    if (sharedPlaylistId) {
+      window.history.replaceState(null, '', window.location.pathname);
+      api.playlists
+        .get(sharedPlaylistId)
+        .then((res) => {
+          if (res.playlist) {
+            setSharedPlaylistObj(res.playlist);
+            setSelectedPlaylistId(res.playlist._id);
+            setActiveView('playlist');
+          }
+        })
+        .catch(() => notify('Playlist is private or not found'));
+      return;
+    }
+
+    if (sharedTrackId && tracks.length > 0) {
+      const target = tracks.find((t) => t._id === sharedTrackId);
+      window.history.replaceState(null, '', window.location.pathname);
+      if (target) {
+        playTrack(target, tracks);
+        if (target.mediaType !== 'video') {
+          setShowNowPlaying(true);
+        }
+      } else {
+        notify('Shared song not found');
+      }
+    }
+  }, [tracks, joinJam, playTrack, setShowNowPlaying]);
+
   const likedIds = useMemo(
     () => new Set((user?.likedTracks || []).map((id) => (typeof id === 'string' ? id : id._id))),
     [user]
@@ -111,8 +190,10 @@ function MainApp({ user, setUser }) {
   }, [tracks, searchQuery]);
 
   const selectedPlaylist = useMemo(
-    () => playlists.find((p) => p._id === selectedPlaylistId) || null,
-    [playlists, selectedPlaylistId]
+    () =>
+      playlists.find((p) => p._id === selectedPlaylistId) ||
+      (sharedPlaylistObj?._id === selectedPlaylistId ? sharedPlaylistObj : null),
+    [playlists, selectedPlaylistId, sharedPlaylistObj]
   );
 
   const ensureAuth = () => {
@@ -383,6 +464,7 @@ function MainApp({ user, setUser }) {
                     allTracks={audioTracks}
                     isLiked={likedIds.has(track._id)}
                     onToggleLike={handleToggleLike}
+                    onNotify={notify}
                     onAddToPlaylist={(t) => {
                       if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
                     }}
@@ -413,6 +495,7 @@ function MainApp({ user, setUser }) {
                     allTracks={videoTracks}
                     isLiked={likedIds.has(track._id)}
                     onToggleLike={handleToggleLike}
+                    onNotify={notify}
                     onAddToPlaylist={(t) => {
                       if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
                     }}
@@ -441,6 +524,7 @@ function MainApp({ user, setUser }) {
                     allTracks={filteredTracks}
                     isLiked={likedIds.has(track._id)}
                     onToggleLike={handleToggleLike}
+                    onNotify={notify}
                     onAddToPlaylist={(t) => {
                       if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
                     }}
@@ -504,6 +588,7 @@ function MainApp({ user, setUser }) {
                       allTracks={myUploads}
                       isLiked={likedIds.has(track._id)}
                       onToggleLike={handleToggleLike}
+                    onNotify={notify}
                       onAddToPlaylist={(t) => {
                         if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
                       }}
@@ -605,6 +690,7 @@ function MainApp({ user, setUser }) {
                       allTracks={arr}
                       isLiked={true}
                       onToggleLike={handleToggleLike}
+                    onNotify={notify}
                       onAddToPlaylist={(t) => setPlaylistModal({ open: true, mode: 'add_track', track: t })}
                     />
                   ))}
@@ -617,7 +703,7 @@ function MainApp({ user, setUser }) {
         )}
 
         {/* JAM VIEW */}
-        {activeView === 'jam' && <JamView allTracks={tracks} />}
+        {activeView === 'jam' && <JamView allTracks={tracks} onNotify={notify} />}
 
         {/* PLAYLIST DETAIL VIEW */}
         {activeView === 'playlist' && selectedPlaylist && (() => {
@@ -659,6 +745,22 @@ function MainApp({ user, setUser }) {
                   >
                     <Play size={14} fill="black" />
                     Play All
+                  </button>
+                )}
+                {selectedPlaylist.isPublic !== false && (
+                  <button
+                    onClick={() =>
+                      shareLink({
+                        title: selectedPlaylist.name,
+                        text: `Listen to "${selectedPlaylist.name}" on Sonic`,
+                        url: `${window.location.origin}/?playlist=${selectedPlaylist._id}`,
+                        onCopied: notify,
+                      })
+                    }
+                    className="p-2 rounded-full bg-white/8 hover:bg-white/15 text-white/75 hover:text-white cursor-pointer"
+                    title="Share Playlist"
+                  >
+                    <Share2 size={16} />
                   </button>
                 )}
                 {isOwner && (
@@ -703,6 +805,7 @@ function MainApp({ user, setUser }) {
                     allTracks={selectedPlaylist.tracks}
                     isLiked={likedIds.has(track._id)}
                     onToggleLike={handleToggleLike}
+                    onNotify={notify}
                     onRemoveFromPlaylist={
                       user && (selectedPlaylist.owner?._id || selectedPlaylist.owner) === user.id
                         ? (trackId) => handleRemoveFromPlaylist(selectedPlaylist._id, trackId)
@@ -719,7 +822,7 @@ function MainApp({ user, setUser }) {
 
       <PlayerBar likedIds={likedIds} onToggleLike={handleToggleLike} />
       <QueueDrawer />
-      <NowPlayingModal likedIds={likedIds} onToggleLike={handleToggleLike} />
+      <NowPlayingModal likedIds={likedIds} onToggleLike={handleToggleLike} onNotify={notify} />
       <VideoModal likedIds={likedIds} onToggleLike={handleToggleLike} />
 
       <UploadModal
@@ -778,6 +881,8 @@ function MainApp({ user, setUser }) {
         isOpen={confirmState.open}
         title={confirmState.title}
         message={confirmState.message}
+        confirmLabel={confirmState.confirmLabel}
+        variant={confirmState.variant}
         onConfirm={confirmState.onConfirm}
         onClose={() => setConfirmState((s) => ({ ...s, open: false }))}
       />

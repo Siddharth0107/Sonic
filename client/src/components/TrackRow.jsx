@@ -1,7 +1,7 @@
 import React from 'react';
-import { Play, Pause, Heart, Film, Plus, ListPlus, Trash2, Pencil } from 'lucide-react';
+import { Play, Pause, Heart, Film, Plus, ListPlus, Trash2, Pencil, Share2 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { formatTime } from '../utils/format';
+import { formatTime, shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
 
 export default function TrackRow({
@@ -15,6 +15,7 @@ export default function TrackRow({
   onEditTrack,
   canDelete,
   onRemoveFromPlaylist,
+  onNotify,
 }) {
   const { currentTrack, isPlaying, playTrack, togglePlay, addToQueue, jamRoom } = usePlayer();
   const isActive = currentTrack?._id === track._id;
@@ -85,6 +86,21 @@ export default function TrackRow({
             size={15}
             className={isLiked ? 'fill-[#FA243C] text-[#FA243C]' : 'text-white/45 hover:text-white'}
           />
+        </button>
+
+        <button
+          onClick={() =>
+            shareLink({
+              title: track.title,
+              text: `Listen to ${track.title} on Sonic`,
+              url: `${window.location.origin}/?track=${track._id}`,
+              onCopied: onNotify,
+            })
+          }
+          className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition cursor-pointer"
+          title="Share"
+        >
+          <Share2 size={14} />
         </button>
 
         <button

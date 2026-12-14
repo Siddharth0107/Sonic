@@ -1,15 +1,18 @@
 import React from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Radio, X } from 'lucide-react';
 
 export default function ConfirmModal({
   isOpen,
   title,
   message,
   confirmLabel = 'Delete',
+  variant = 'danger', // 'danger' | 'primary'
   onConfirm,
   onClose,
 }) {
   if (!isOpen) return null;
+
+  const isPrimary = variant === 'primary';
 
   return (
     <div
@@ -22,8 +25,16 @@ export default function ConfirmModal({
       >
         <div className="flex items-start justify-between gap-3 mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#FF453A]/15 flex items-center justify-center shrink-0">
-              <AlertTriangle size={20} className="text-[#FF453A]" />
+            <div
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                isPrimary ? 'bg-[#30D158]/15' : 'bg-[#FF453A]/15'
+              }`}
+            >
+              {isPrimary ? (
+                <Radio size={20} className="text-[#30D158]" />
+              ) : (
+                <AlertTriangle size={20} className="text-[#FF453A]" />
+              )}
             </div>
             <div>
               <h3 className="text-base font-semibold text-white">{title}</h3>
@@ -52,7 +63,11 @@ export default function ConfirmModal({
               onConfirm?.();
               onClose();
             }}
-            className="flex-1 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#ff5b52] text-white text-sm font-semibold cursor-pointer transition"
+            className={`flex-1 py-2.5 rounded-xl text-white text-sm font-semibold cursor-pointer transition ${
+              isPrimary
+                ? 'bg-[#FA243C] hover:bg-[#ff374e]'
+                : 'bg-[#FF453A] hover:bg-[#ff5b52]'
+            }`}
           >
             {confirmLabel}
           </button>
@@ -61,4 +76,3 @@ export default function ConfirmModal({
     </div>
   );
 }
-

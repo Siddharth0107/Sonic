@@ -10,11 +10,13 @@ import {
   LogOut,
   Plus,
   Menu,
+  Share2,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
 
-export default function JamView({ allTracks }) {
+export default function JamView({ allTracks, onNotify }) {
   const {
     jamRoom,
     createJam,
@@ -141,13 +143,30 @@ export default function JamView({ allTracks }) {
           <p className="text-xs text-white/55 mt-0.5">Hosted by {jamRoom.hostName}</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={copyCode}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-mono font-semibold tracking-widest cursor-pointer"
+            title="Copy Jam Code"
           >
             {jamRoom.code}
             {copied ? <Check size={15} className="text-[#30D158]" /> : <Copy size={15} />}
+          </button>
+
+          <button
+            onClick={() =>
+              shareLink({
+                title: `Join "${jamRoom.name}" on Sonic`,
+                text: `Join my Live Jam on Sonic!`,
+                url: `${window.location.origin}/?jam=${jamRoom.code}`,
+                onCopied: onNotify,
+              })
+            }
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#0A84FF] text-xs font-semibold cursor-pointer"
+            title="Share Jam Invite Link"
+          >
+            <Share2 size={14} />
+            Share
           </button>
 
           <button
