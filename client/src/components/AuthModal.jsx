@@ -15,9 +15,21 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
+    const onPageShow = () => setLoading(false);
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
+  useEffect(() => {
     onSuccessRef.current = onSuccess;
     onCloseRef.current = onClose;
   }, [onSuccess, onClose]);
+
+  useEffect(() => {
+    const onPageShow = () => setLoading(false);
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -45,7 +57,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
     }
 
     setError('');
-    setLoading(true);
     const params = new URLSearchParams({
       client_id: googleClientId,
       redirect_uri: window.location.origin,
