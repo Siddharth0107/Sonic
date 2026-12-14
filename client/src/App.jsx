@@ -49,10 +49,31 @@ function MainApp({ user, setUser }) {
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(
     () => localStorage.getItem('sonic_selected_playlist') || null
   );
+  const isPopStateRef = React.useRef(false);
 
   useEffect(() => {
     localStorage.setItem('sonic_active_view', activeView);
-  }, [activeView]);
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
+      return;
+    }
+    const curr = window.history.state;
+    if (!curr || curr.view !== activeView || curr.playlistId !== selectedPlaylistId) {
+      window.history.pushState({ view: activeView, playlistId: selectedPlaylistId }, '');
+    }
+  }, [activeView, selectedPlaylistId]);
+
+  useEffect(() => {
+    const onPopState = (e) => {
+      if (e.state?.view) {
+        isPopStateRef.current = true;
+        setActiveView(e.state.view);
+        setSelectedPlaylistId(e.state.playlistId || null);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     if (selectedPlaylistId) {

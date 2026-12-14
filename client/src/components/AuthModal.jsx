@@ -58,7 +58,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       scope: 'openid email profile',
       prompt: 'select_account',
     });
-    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    window.location.replace(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
   };
 
   const handleSubmit = async (e) => {
