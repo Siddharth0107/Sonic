@@ -28,6 +28,10 @@ async function request(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401) {
+      localStorage.removeItem('sonic_token');
+      window.dispatchEvent(new Event('sonic:unauthorized'));
+    }
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data;

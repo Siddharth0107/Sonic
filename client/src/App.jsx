@@ -63,6 +63,16 @@ function MainApp({ user, setUser }) {
   };
 
   useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setShowUpload(false);
+      setShowAuth(true);
+    };
+    window.addEventListener('sonic:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('sonic:unauthorized', onUnauthorized);
+  }, [setUser]);
+
+  useEffect(() => {
     loadData();
   }, [user]);
 
@@ -243,19 +253,20 @@ function MainApp({ user, setUser }) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => {
-                if (activeView === 'upload') {
-                  if (ensureAuth()) setShowUpload(true);
-                } else {
-                  setActiveView('upload');
-                }
-              }}
-              className="px-3.5 py-2 rounded-full bg-white/8 hover:bg-white/14 border border-white/10 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <UploadCloud size={15} className="text-[#0A84FF]" />
-              Upload
-            </button>
+            {activeView !== 'upload' && (
+              <button
+                onClick={() => {
+                  if (ensureAuth()) {
+                    setEditingTrack(null);
+                    setShowUpload(true);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-full bg-white/8 hover:bg-white/14 border border-white/10 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <UploadCloud size={15} className="text-[#0A84FF]" />
+                Upload
+              </button>
+            )}
 
             <button
               onClick={() => setActiveView('jam')}
@@ -395,13 +406,17 @@ function MainApp({ user, setUser }) {
         )}
 
         {/* UPLOAD LIST VIEW */}
-        {activeView === 'upload' && (
+        {activeView === 'upload' && (() => {
+          const myUploads = user
+            ? tracks.filter((t) => t.uploadedBy && (t.uploadedBy._id || t.uploadedBy) === user.id)
+            : [];
+          return (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-bold tracking-tight">Uploads</h2>
+                <h2 className="text-2xl font-bold tracking-tight">Your Uploads</h2>
                 <p className="text-xs text-white/55 mt-0.5">
-                  Upload audio or video files and manage your own uploads
+                  Manage audio and video files you&apos;ve uploaded
                 </p>
               </div>
               <button
@@ -418,43 +433,48 @@ function MainApp({ user, setUser }) {
               </button>
             </div>
 
-            <div className="apple-glass rounded-3xl p-3 space-y-1">
-              {tracks.length === 0 ? (
-                <p className="text-sm text-white/50 text-center py-10">
-                  No tracks uploaded yet. Click Upload to add music or videos!
-                </p>
-              ) : (
-                tracks.map((track, idx) => {
-                  const isOwner =
-                    user && track.uploadedBy && (track.uploadedBy._id || track.uploadedBy) === user.id;
-                  return (
+            {!user ? (
+              <div className="apple-glass rounded-3xl p-10 text-center">
+                <p className="text-sm text-white/65 mb-4">Sign in to view and manage your uploads.</p>
+                <button
+                  onClick={() => setShowAuth(true)}
+                  className="px-5 py-2.5 rounded-full bg-[#FA243C] text-white text-sm font-medium cursor-pointer"
+                >
+                  Sign In
+                </button>
+              </div>
+            ) : (
+              <div className="apple-glass rounded-3xl p-3 space-y-1">
+                {myUploads.length === 0 ? (
+                  <p className="text-sm text-white/50 text-center py-10">
+                    You haven&apos;t uploaded any tracks yet. Click Upload to add music or videos!
+                  </p>
+                ) : (
+                  myUploads.map((track, idx) => (
                     <TrackRow
                       key={track._id}
                       track={track}
                       index={idx}
-                      allTracks={tracks}
+                      allTracks={myUploads}
                       isLiked={likedIds.has(track._id)}
                       onToggleLike={handleToggleLike}
                       onAddToPlaylist={(t) => {
                         if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
                       }}
-                      canDelete={Boolean(isOwner)}
-                      onEditTrack={
-                        isOwner
-                          ? (t) => {
-                              setEditingTrack(t);
-                              setShowUpload(true);
-                            }
-                          : undefined
-                      }
-                      onDeleteTrack={isOwner ? handleDeleteTrack : undefined}
+                      canDelete={true}
+                      onEditTrack={(t) => {
+                        setEditingTrack(t);
+                        setShowUpload(true);
+                      }}
+                      onDeleteTrack={handleDeleteTrack}
                     />
-                  );
-                })
-              )}
-            </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* VIDEOS VIEW */}
         {activeView === 'videos' && (
@@ -668,6 +688,7 @@ function MainApp({ user, setUser }) {
         }}
         onUploaded={(track) => {
           setTracks((prev) => [track, ...prev]);
+          setActiveView('upload');
           notify(`Uploaded "${track.title}"`);
         }}
         onUpdated={(updated) => {

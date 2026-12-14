@@ -235,13 +235,18 @@ export default function UploadModal({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-white/60 mb-1">Title</label>
+                  <label className="block text-xs text-white/60 mb-1">
+                    Title {!editTrack && <span className="text-[10px] text-white/40">(from filename)</span>}
+                  </label>
                   <input
                     type="text"
                     value={title}
+                    readOnly={!editTrack}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Track title"
-                    className="w-full px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-sm text-white focus:outline-none focus:border-[#FA243C]"
+                    className={`w-full px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-sm text-white focus:outline-none ${
+                      !editTrack ? 'opacity-65 cursor-not-allowed' : 'focus:border-[#FA243C]'
+                    }`}
                   />
                 </div>
                 <div>

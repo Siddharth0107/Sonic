@@ -12,6 +12,13 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:5000',
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') {
+              console.error('HTTP proxy error:', err.message);
+            }
+          });
+        },
       },
       '/socket.io': {
         target: 'http://localhost:5000',

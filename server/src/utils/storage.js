@@ -61,3 +61,4 @@ export async function deleteStoredFile(storedFileName) {
   const filePath = path.join(uploadsDir, storedFileName);
   if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
 }
+
