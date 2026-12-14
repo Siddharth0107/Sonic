@@ -27,9 +27,10 @@ import QueueDrawer from './components/QueueDrawer';
 import PlaylistModal from './components/PlaylistModal';
 import ConfirmModal from './components/ConfirmModal';
 import CoverArt from './components/CoverArt';
+import NowPlayingModal from './components/NowPlayingModal';
 
 function MainApp({ user, setUser }) {
-  const { playTrack, currentTrack, setQueue, jamRoom } = usePlayer();
+  const { playTrack, currentTrack, setQueue, jamRoom, playbackError, setPlaybackError } = usePlayer();
 
   const [activeView, setActiveView] = useState('home');
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(null);
@@ -76,6 +77,13 @@ function MainApp({ user, setUser }) {
   useEffect(() => {
     loadData();
   }, [user]);
+
+  useEffect(() => {
+    if (playbackError) {
+      notify(playbackError);
+      setPlaybackError('');
+    }
+  }, [playbackError, setPlaybackError]);
 
   const likedIds = useMemo(
     () => new Set((user?.likedTracks || []).map((id) => (typeof id === 'string' ? id : id._id))),
@@ -318,6 +326,43 @@ function MainApp({ user, setUser }) {
                 </div>
               </div>
             </section>
+
+            {/* Spotify-style Quick Access Grid (Liked + Playlists) */}
+            {(playlists.length > 0 || likedTracks.length > 0) && (
+              <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button
+                  onClick={() => setActiveView('liked')}
+                  className="apple-glass rounded-xl overflow-hidden flex items-center gap-3 pr-3 hover:bg-white/12 transition text-left cursor-pointer"
+                >
+                  <div className="w-12 h-12 bg-gradient-to-br from-[#FA243C] to-[#AF52DE] flex items-center justify-center shrink-0">
+                    <Heart size={18} fill="white" className="text-white" />
+                  </div>
+                  <span className="text-xs sm:text-sm font-semibold truncate">Liked</span>
+                </button>
+
+                {playlists.slice(0, 7).map((pl) => (
+                  <button
+                    key={pl._id}
+                    onClick={() => {
+                      setSelectedPlaylistId(pl._id);
+                      setActiveView('playlist');
+                    }}
+                    className="apple-glass rounded-xl overflow-hidden flex items-center gap-3 pr-3 hover:bg-white/12 transition text-left cursor-pointer"
+                  >
+                    <div className="w-12 h-12 shrink-0">
+                      <CoverArt
+                        src={getPlaylistCover(pl)}
+                        id={pl._id}
+                        title={pl.name}
+                        type="playlist"
+                        iconSize={18}
+                      />
+                    </div>
+                    <span className="text-xs sm:text-sm font-semibold truncate">{pl.name}</span>
+                  </button>
+                ))}
+              </section>
+            )}
 
             {/* Songs Grid */}
             <section>
@@ -674,6 +719,7 @@ function MainApp({ user, setUser }) {
 
       <PlayerBar likedIds={likedIds} onToggleLike={handleToggleLike} />
       <QueueDrawer />
+      <NowPlayingModal likedIds={likedIds} onToggleLike={handleToggleLike} />
       <VideoModal likedIds={likedIds} onToggleLike={handleToggleLike} />
 
       <UploadModal

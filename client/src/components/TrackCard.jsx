@@ -20,7 +20,10 @@ export default function TrackCard({
 
   return (
     <div className="apple-card rounded-2xl p-3 flex flex-col group">
-      <div className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-white/5">
+      <div
+        onClick={handlePlay}
+        className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-white/5 cursor-pointer"
+      >
         <CoverArt
           src={track.coverUrl}
           id={track._id}
@@ -38,9 +41,15 @@ export default function TrackCard({
         )}
 
         <button
-          onClick={handlePlay}
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePlay();
+          }}
           className={`absolute bottom-2.5 right-2.5 w-10 h-10 rounded-full bg-[#FA243C] text-white flex items-center justify-center shadow-lg transition-all cursor-pointer ${
-            isActive ? 'opacity-100 scale-100' : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0'
+            isActive
+              ? 'opacity-100 scale-100'
+              : 'opacity-100 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0'
           }`}
         >
           {isActive && isPlaying ? (
@@ -51,11 +60,11 @@ export default function TrackCard({
         </button>
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div onClick={handlePlay} className="min-w-0 flex-1 cursor-pointer">
         <p className={`text-sm font-semibold truncate ${isActive ? 'text-[#FA243C]' : 'text-white'}`}>
           {track.title}
         </p>
-        <p className="text-xs text-white/55 truncate mt-0.5">{track.artist}</p>
+        <p className="text-xs text-white/55 truncate mt-0.5">{track.artist || 'Single'}</p>
       </div>
 
       <div className="mt-2.5 pt-2 border-t border-white/6 flex items-center justify-between">

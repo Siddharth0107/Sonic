@@ -19,7 +19,9 @@ export function PlayerProvider({ children, user }) {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState('off'); // 'off' | 'all' | 'one'
   const [showVideoModal, setShowVideoModal] = useState(false);
+  const [showNowPlaying, setShowNowPlaying] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
+  const [playbackError, setPlaybackError] = useState('');
 
   const [jamRoom, setJamRoom] = useState(null);
 
@@ -105,7 +107,9 @@ export function PlayerProvider({ children, user }) {
       }
       audio.volume = volume;
       if (isPlaying) {
-        audio.play().catch(() => {});
+        audio.play().catch(() => {
+          setIsPlaying(false);
+        });
       } else {
         audio.pause();
       }
@@ -191,14 +195,23 @@ export function PlayerProvider({ children, user }) {
     const onTime = () => setCurrentTime(audio.currentTime || 0);
     const onMeta = () => setDuration(audio.duration || 0);
     const onEnded = () => handleNext();
+    const onPlay = () => setPlaybackError('');
+    const onError = () => {
+      setIsPlaying(false);
+      setPlaybackError('Could not load this audio file (it may no longer exist on the server).');
+    };
 
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('loadedmetadata', onMeta);
     audio.addEventListener('ended', onEnded);
+    audio.addEventListener('playing', onPlay);
+    audio.addEventListener('error', onError);
     return () => {
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('loadedmetadata', onMeta);
       audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('playing', onPlay);
+      audio.removeEventListener('error', onError);
     };
   }, [handleNext]);
 
@@ -447,8 +460,12 @@ export function PlayerProvider({ children, user }) {
         setRepeat,
         showVideoModal,
         setShowVideoModal,
+        showNowPlaying,
+        setShowNowPlaying,
         showQueue,
         setShowQueue,
+        playbackError,
+        setPlaybackError,
         videoElementRef,
         playTrack,
         togglePlay,

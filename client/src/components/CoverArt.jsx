@@ -40,3 +40,4 @@ export default function CoverArt({
     </div>
   );
 }
+
