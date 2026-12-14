@@ -31,8 +31,16 @@ export default function Sidebar({
     { id: 'home', label: 'Listen Now', icon: Home },
     { id: 'search', label: 'Browse', icon: Search },
     { id: 'videos', label: 'Music Videos', icon: Film },
-    { id: 'liked', label: 'Liked', icon: Heart },
+    { id: 'playlists', label: 'Playlists', icon: ListMusic },
     { id: 'jam', label: jamRoom ? `Jam • ${jamRoom.code}` : 'Live Jam', icon: Radio, badge: Boolean(jamRoom) },
+  ];
+
+  const mobileNavItems = [
+    { id: 'home', label: 'Listen', icon: Home },
+    { id: 'search', label: 'Browse', icon: Search },
+    { id: 'videos', label: 'Videos', icon: Film },
+    { id: 'playlists', label: 'Playlists', icon: ListMusic },
+    { id: 'upload', label: 'Upload', icon: UploadCloud },
   ];
 
   return (
@@ -171,31 +179,30 @@ export default function Sidebar({
         </div>
       </aside>
 
-      {/* Mobile bottom tab bar */}
+      {/* Mobile bottom tab bar: Listen, Browse, Videos, Playlists, Upload */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 apple-glass-elevated border-t border-white/10 flex items-center justify-around py-2 px-1">
-        {navItems.map((item) => {
+        {mobileNavItems.map((item) => {
           const Icon = item.icon;
-          const active = activeView === item.id;
+          const active =
+            activeView === item.id ||
+            (item.id === 'playlists' && (activeView === 'playlist' || activeView === 'liked'));
           return (
             <button
               key={item.id}
-              onClick={() => setActiveView(item.id)}
+              onClick={() => (item.id === 'upload' ? onOpenUpload() : setActiveView(item.id))}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium ${
-                active ? 'text-[#FA243C]' : 'text-white/60'
+                active
+                  ? 'text-[#FA243C]'
+                  : item.id === 'upload'
+                  ? 'text-[#0A84FF]'
+                  : 'text-white/60'
               }`}
             >
               <Icon size={18} />
-              <span>{item.id === 'jam' && jamRoom ? 'Jam' : item.label.split(' ')[0]}</span>
+              <span>{item.label}</span>
             </button>
           );
         })}
-        <button
-          onClick={onOpenUpload}
-          className="flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-[#0A84FF]"
-        >
-          <UploadCloud size={18} />
-          <span>Upload</span>
-        </button>
       </nav>
     </>
   );

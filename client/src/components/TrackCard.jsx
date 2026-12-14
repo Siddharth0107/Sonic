@@ -1,5 +1,16 @@
-import React from 'react';
-import { Play, Pause, Heart, Film, ListPlus, Plus, Share2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Play,
+  Pause,
+  Heart,
+  Film,
+  ListPlus,
+  Plus,
+  Share2,
+  MoreVertical,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
@@ -10,10 +21,25 @@ export default function TrackCard({
   isLiked,
   onToggleLike,
   onAddToPlaylist,
+  onEditTrack,
+  onDeleteTrack,
   onNotify,
 }) {
   const { currentTrack, isPlaying, playTrack, togglePlay, addToQueue, jamRoom } = usePlayer();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
   const isActive = currentTrack?._id === track._id;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
 
   const handlePlay = () => {
     if (isActive) togglePlay();
@@ -21,7 +47,7 @@ export default function TrackCard({
   };
 
   return (
-    <div className="apple-card rounded-2xl p-3 flex flex-col group">
+    <div className="apple-card rounded-2xl p-3 flex flex-col group relative">
       <div
         onClick={handlePlay}
         className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-white/5 cursor-pointer"
@@ -81,21 +107,7 @@ export default function TrackCard({
           />
         </button>
 
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() =>
-              shareLink({
-                title: track.title,
-                text: `Listen to ${track.title} on Sonic`,
-                url: `${window.location.origin}/?track=${track._id}`,
-                onCopied: onNotify,
-              })
-            }
-            className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"
-            title="Share"
-          >
-            <Share2 size={14} />
-          </button>
+        <div className="flex items-center gap-1 relative" ref={menuRef}>
           <button
             onClick={() => addToQueue(track)}
             className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"
@@ -103,16 +115,73 @@ export default function TrackCard({
           >
             <ListPlus size={16} className={jamRoom ? 'text-[#30D158]' : ''} />
           </button>
+
           <button
-            onClick={() => onAddToPlaylist(track)}
+            onClick={() => setMenuOpen((o) => !o)}
             className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"
-            title="Add to Playlist"
+            title="More options"
           >
-            <Plus size={15} />
+            <MoreVertical size={15} />
           </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 bottom-9 w-44 apple-glass-elevated rounded-2xl p-1.5 z-40 shadow-2xl space-y-0.5">
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAddToPlaylist?.(track);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <Plus size={14} />
+                Add to Playlist
+              </button>
+
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  shareLink({
+                    title: track.title,
+                    text: `Listen to ${track.title} on Sonic`,
+                    url: `${window.location.origin}/?track=${track._id}`,
+                    onCopied: onNotify,
+                  });
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <Share2 size={14} />
+                Share
+              </button>
+
+              {onEditTrack && (
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEditTrack(track);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:text-white hover:bg-white/10 cursor-pointer"
+                >
+                  <Pencil size={14} />
+                  Edit Details
+                </button>
+              )}
+
+              {onDeleteTrack && (
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDeleteTrack(track._id);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#FF453A] hover:bg-[#FF453A]/15 cursor-pointer"
+                >
+                  <Trash2 size={14} />
+                  Delete
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
-

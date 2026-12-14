@@ -43,8 +43,24 @@ function MainApp({ user, setUser }) {
     setPlaybackError,
   } = usePlayer();
 
-  const [activeView, setActiveView] = useState('home');
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState(null);
+  const [activeView, setActiveView] = useState(
+    () => localStorage.getItem('sonic_active_view') || 'home'
+  );
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState(
+    () => localStorage.getItem('sonic_selected_playlist') || null
+  );
+
+  useEffect(() => {
+    localStorage.setItem('sonic_active_view', activeView);
+  }, [activeView]);
+
+  useEffect(() => {
+    if (selectedPlaylistId) {
+      localStorage.setItem('sonic_selected_playlist', selectedPlaylistId);
+    } else {
+      localStorage.removeItem('sonic_selected_playlist');
+    }
+  }, [selectedPlaylistId]);
   const [tracks, setTracks] = useState([]);
   const [playlists, setPlaylists] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -165,29 +181,51 @@ function MainApp({ user, setUser }) {
   }, [tracks, joinJam, playTrack, setShowNowPlaying]);
 
   const likedIds = useMemo(
-    () => new Set((user?.likedTracks || []).map((id) => (typeof id === 'string' ? id : id._id))),
+    () =>
+      new Set(
+        (user?.likedTracks || [])
+          .filter(Boolean)
+          .map((id) => String(typeof id === 'string' ? id : id?._id || id))
+      ),
     [user]
   );
 
   const likedTracks = useMemo(
-    () => tracks.filter((t) => likedIds.has(t._id)),
+    () => tracks.filter((t) => likedIds.has(String(t._id))),
     [tracks, likedIds]
   );
 
-  const audioTracks = useMemo(() => tracks.filter((t) => t.mediaType !== 'video'), [tracks]);
-  const videoTracks = useMemo(() => tracks.filter((t) => t.mediaType === 'video'), [tracks]);
-
-  const filteredTracks = useMemo(() => {
-    if (!searchQuery.trim()) return tracks;
+  const matchesSearch = (t) => {
+    if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
-    return tracks.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.artist.toLowerCase().includes(q) ||
-        (t.album || '').toLowerCase().includes(q) ||
-        (t.genre || '').toLowerCase().includes(q)
+    return (
+      (t.title || '').toLowerCase().includes(q) ||
+      (t.artist || '').toLowerCase().includes(q) ||
+      (t.album || '').toLowerCase().includes(q) ||
+      (t.genre || '').toLowerCase().includes(q)
     );
-  }, [tracks, searchQuery]);
+  };
+
+  const audioTracks = useMemo(
+    () => tracks.filter((t) => t.mediaType !== 'video' && matchesSearch(t)),
+    [tracks, searchQuery]
+  );
+  const videoTracks = useMemo(
+    () => tracks.filter((t) => t.mediaType === 'video' && matchesSearch(t)),
+    [tracks, searchQuery]
+  );
+
+  const filteredTracks = useMemo(() => tracks.filter(matchesSearch), [tracks, searchQuery]);
+
+  const filteredPlaylists = useMemo(() => {
+    if (!searchQuery.trim()) return playlists;
+    const q = searchQuery.toLowerCase();
+    return playlists.filter(
+      (p) =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+    );
+  }, [playlists, searchQuery]);
 
   const selectedPlaylist = useMemo(
     () =>
@@ -333,11 +371,8 @@ function MainApp({ user, setUser }) {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (activeView !== 'search') setActiveView('search');
-              }}
-              placeholder="Search songs, artists, videos..."
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search in current view..."
               className="w-full pl-10 pr-4 py-2 rounded-full bg-white/8 border border-white/10 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-white/25 transition"
             />
           </div>
@@ -506,39 +541,113 @@ function MainApp({ user, setUser }) {
           </div>
         )}
 
-        {/* BROWSE / SEARCH VIEW */}
+        {/* BROWSE / SEARCH VIEW (Cards) */}
         {activeView === 'search' && (
           <div className="space-y-4">
             <h2 className="text-2xl font-bold tracking-tight">
               {searchQuery ? `Results for "${searchQuery}"` : 'Browse All Media'}
             </h2>
-            <div className="apple-glass rounded-3xl p-3 space-y-1">
-              {filteredTracks.length === 0 ? (
-                <p className="text-sm text-white/50 text-center py-10">No matching tracks found.</p>
-              ) : (
-                filteredTracks.map((track, idx) => (
-                  <TrackRow
+            {filteredTracks.length === 0 ? (
+              <div className="apple-glass rounded-3xl p-10 text-center">
+                <p className="text-sm text-white/50">No matching tracks found.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                {filteredTracks.map((track) => (
+                  <TrackCard
                     key={track._id}
                     track={track}
-                    index={idx}
                     allTracks={filteredTracks}
-                    isLiked={likedIds.has(track._id)}
+                    isLiked={likedIds.has(String(track._id))}
                     onToggleLike={handleToggleLike}
                     onNotify={notify}
                     onAddToPlaylist={(t) => {
                       if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
                     }}
                   />
-                ))
-              )}
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PLAYLISTS INDEX VIEW (Default Liked Songs + User/Public Playlists) */}
+        {activeView === 'playlists' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Playlists</h2>
+                <p className="text-xs text-white/55 mt-0.5">
+                  Your liked collection and custom playlists
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  if (ensureAuth()) setPlaylistModal({ open: true, mode: 'create', track: null });
+                }}
+                className="px-4 py-2.5 rounded-full bg-[#FA243C] hover:bg-[#ff374e] text-white text-xs font-semibold flex items-center gap-2 transition cursor-pointer shadow-lg shadow-[#FA243C]/20"
+              >
+                <ListMusic size={15} />
+                New Playlist
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              {/* Default Liked Songs & Videos Playlist */}
+              <button
+                onClick={() => setActiveView('liked')}
+                className="apple-card rounded-2xl p-3 flex flex-col text-left cursor-pointer group"
+              >
+                <div className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-gradient-to-br from-[#FA243C] to-[#AF52DE] flex items-center justify-center">
+                  <Heart size={40} fill="white" className="text-white transition-transform duration-300 group-hover:scale-110" />
+                </div>
+                <p className="text-sm font-semibold truncate text-white">Liked Songs</p>
+                <p className="text-xs text-white/55 truncate mt-0.5">
+                  {likedTracks.length} {likedTracks.length === 1 ? 'track' : 'tracks'}
+                </p>
+              </button>
+
+              {filteredPlaylists.map((pl) => {
+                const plCover = getPlaylistCover(pl);
+                return (
+                  <button
+                    key={pl._id}
+                    onClick={() => {
+                      setSelectedPlaylistId(pl._id);
+                      setActiveView('playlist');
+                    }}
+                    className="apple-card rounded-2xl p-3 flex flex-col text-left cursor-pointer group"
+                  >
+                    <div className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-white/5">
+                      <CoverArt
+                        src={plCover}
+                        id={pl._id}
+                        title={pl.name}
+                        type="playlist"
+                        iconSize={34}
+                        className="w-full h-full transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                    <p className="text-sm font-semibold truncate text-white">{pl.name}</p>
+                    <p className="text-xs text-white/55 truncate mt-0.5">
+                      {pl.tracks?.length || 0} {(pl.tracks?.length || 0) === 1 ? 'track' : 'tracks'}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* UPLOAD LIST VIEW */}
+        {/* UPLOAD LIST VIEW (Cards + 3-dot Edit/Delete for owner) */}
         {activeView === 'upload' && (() => {
           const myUploads = user
-            ? tracks.filter((t) => t.uploadedBy && (t.uploadedBy._id || t.uploadedBy) === user.id)
+            ? tracks.filter(
+                (t) =>
+                  t.uploadedBy &&
+                  String(t.uploadedBy._id || t.uploadedBy) === String(user.id) &&
+                  matchesSearch(t)
+              )
             : [];
           return (
           <div className="space-y-5">
@@ -573,34 +682,34 @@ function MainApp({ user, setUser }) {
                   Sign In
                 </button>
               </div>
+            ) : myUploads.length === 0 ? (
+              <div className="apple-glass rounded-3xl p-10 text-center">
+                <p className="text-sm text-white/50">
+                  {searchQuery
+                    ? `No uploads matching "${searchQuery}".`
+                    : "You haven't uploaded any tracks yet. Click Upload to add music or videos!"}
+                </p>
+              </div>
             ) : (
-              <div className="apple-glass rounded-3xl p-3 space-y-1">
-                {myUploads.length === 0 ? (
-                  <p className="text-sm text-white/50 text-center py-10">
-                    You haven&apos;t uploaded any tracks yet. Click Upload to add music or videos!
-                  </p>
-                ) : (
-                  myUploads.map((track, idx) => (
-                    <TrackRow
-                      key={track._id}
-                      track={track}
-                      index={idx}
-                      allTracks={myUploads}
-                      isLiked={likedIds.has(track._id)}
-                      onToggleLike={handleToggleLike}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                {myUploads.map((track) => (
+                  <TrackCard
+                    key={track._id}
+                    track={track}
+                    allTracks={myUploads}
+                    isLiked={likedIds.has(String(track._id))}
+                    onToggleLike={handleToggleLike}
                     onNotify={notify}
-                      onAddToPlaylist={(t) => {
-                        if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
-                      }}
-                      canDelete={true}
-                      onEditTrack={(t) => {
-                        setEditingTrack(t);
-                        setShowUpload(true);
-                      }}
-                      onDeleteTrack={handleDeleteTrack}
-                    />
-                  ))
-                )}
+                    onAddToPlaylist={(t) => {
+                      if (ensureAuth()) setPlaylistModal({ open: true, mode: 'add_track', track: t });
+                    }}
+                    onEditTrack={(t) => {
+                      setEditingTrack(t);
+                      setShowUpload(true);
+                    }}
+                    onDeleteTrack={handleDeleteTrack}
+                  />
+                ))}
               </div>
             )}
           </div>
@@ -681,7 +790,7 @@ function MainApp({ user, setUser }) {
             ) : (
               <div className="apple-glass rounded-3xl p-3 space-y-1">
                 {likedTracks
-                  .filter((t) => likedFilter === 'all' || t.mediaType === likedFilter)
+                  .filter((t) => (likedFilter === 'all' || t.mediaType === likedFilter) && matchesSearch(t))
                   .map((track, idx, arr) => (
                     <TrackRow
                       key={track._id}
@@ -797,14 +906,15 @@ function MainApp({ user, setUser }) {
                   This playlist is empty. Click "+" on any song or video to add it!
                 </p>
               ) : (
-                selectedPlaylist.tracks.map((track, idx) => (
+                selectedPlaylist.tracks.filter(matchesSearch).map((track, idx, arr) => (
                   <TrackRow
                     key={track._id}
                     track={track}
                     index={idx}
-                    allTracks={selectedPlaylist.tracks}
-                    isLiked={likedIds.has(track._id)}
+                    allTracks={arr}
+                    isLiked={likedIds.has(String(track._id))}
                     onToggleLike={handleToggleLike}
+                    onNotify={notify}
                     onNotify={notify}
                     onRemoveFromPlaylist={
                       user && (selectedPlaylist.owner?._id || selectedPlaylist.owner) === user.id

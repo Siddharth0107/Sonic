@@ -1,5 +1,16 @@
-import React from 'react';
-import { Play, Pause, Heart, Film, Plus, ListPlus, Trash2, Pencil, Share2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Play,
+  Pause,
+  Heart,
+  Film,
+  Plus,
+  ListPlus,
+  Trash2,
+  Pencil,
+  Share2,
+  MoreVertical,
+} from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { formatTime, shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
@@ -18,11 +29,24 @@ export default function TrackRow({
   onNotify,
 }) {
   const { currentTrack, isPlaying, playTrack, togglePlay, addToQueue, jamRoom } = usePlayer();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
   const isActive = currentTrack?._id === track._id;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
 
   return (
     <div
-      className={`group flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-all ${
+      className={`group flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-all relative ${
         isActive ? 'bg-white/12' : 'hover:bg-white/6'
       }`}
     >
@@ -72,8 +96,8 @@ export default function TrackRow({
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
-        <span className="hidden sm:inline text-xs text-white/40 tabular-nums mr-2">
+      <div className="flex items-center gap-1 shrink-0 relative" ref={menuRef}>
+        <span className="hidden sm:inline text-xs text-white/40 tabular-nums mr-1.5">
           {track.duration ? formatTime(track.duration) : '--:--'}
         </span>
 
@@ -89,21 +113,6 @@ export default function TrackRow({
         </button>
 
         <button
-          onClick={() =>
-            shareLink({
-              title: track.title,
-              text: `Listen to ${track.title} on Sonic`,
-              url: `${window.location.origin}/?track=${track._id}`,
-              onCopied: onNotify,
-            })
-          }
-          className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          title="Share"
-        >
-          <Share2 size={14} />
-        </button>
-
-        <button
           onClick={() => addToQueue(track)}
           className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition cursor-pointer"
           title={jamRoom ? 'Add to Jam Queue' : 'Add to Queue'}
@@ -111,37 +120,74 @@ export default function TrackRow({
           <ListPlus size={16} className={jamRoom ? 'text-[#30D158]' : ''} />
         </button>
 
-        {onAddToPlaylist && (
-          <button
-            onClick={() => onAddToPlaylist(track)}
-            className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition cursor-pointer"
-            title="Add to Playlist"
-          >
-            <Plus size={15} />
-          </button>
-        )}
+        <button
+          onClick={() => setMenuOpen((o) => !o)}
+          className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition cursor-pointer"
+          title="More options"
+        >
+          <MoreVertical size={15} />
+        </button>
 
-        {canDelete && onEditTrack && (
-          <button
-            onClick={() => onEditTrack(track)}
-            className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"
-            title="Edit Track"
-          >
-            <Pencil size={14} />
-          </button>
-        )}
+        {menuOpen && (
+          <div className="absolute right-0 top-9 w-48 apple-glass-elevated rounded-2xl p-1.5 z-40 shadow-2xl space-y-0.5">
+            {onAddToPlaylist && (
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAddToPlaylist(track);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <Plus size={14} />
+                Add to Playlist
+              </button>
+            )}
 
-        {(canDelete || onRemoveFromPlaylist) && (
-          <button
-            onClick={() => (onRemoveFromPlaylist ? onRemoveFromPlaylist(track._id) : onDeleteTrack(track._id))}
-            className="p-1.5 rounded-lg text-white/40 hover:text-[#FF453A] hover:bg-white/10 transition cursor-pointer"
-            title={onRemoveFromPlaylist ? 'Remove from Playlist' : 'Delete Upload'}
-          >
-            <Trash2 size={15} />
-          </button>
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                shareLink({
+                  title: track.title,
+                  text: `Listen to ${track.title} on Sonic`,
+                  url: `${window.location.origin}/?track=${track._id}`,
+                  onCopied: onNotify,
+                });
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:text-white hover:bg-white/10 cursor-pointer"
+            >
+              <Share2 size={14} />
+              Share
+            </button>
+
+            {canDelete && onEditTrack && (
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEditTrack(track);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <Pencil size={14} />
+                Edit Details
+              </button>
+            )}
+
+            {(canDelete || onRemoveFromPlaylist) && (
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (onRemoveFromPlaylist) onRemoveFromPlaylist(track._id);
+                  else onDeleteTrack?.(track._id);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#FF453A] hover:bg-[#FF453A]/15 cursor-pointer"
+              >
+                <Trash2 size={14} />
+                {onRemoveFromPlaylist ? 'Remove from Playlist' : 'Delete'}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
   );
 }
-
