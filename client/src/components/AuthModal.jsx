@@ -43,36 +43,17 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       setError('Google Auth is not configured on the server yet.');
       return;
     }
-    if (!window.google?.accounts?.oauth2) {
-      setError('Google Sign-In is still loading. Please try again in a second.');
-      return;
-    }
 
     setError('');
-    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+    setLoading(true);
+    const params = new URLSearchParams({
       client_id: googleClientId,
+      redirect_uri: window.location.origin,
+      response_type: 'token',
       scope: 'openid email profile',
       prompt: 'select_account',
-      callback: async (tokenResponse) => {
-        if (tokenResponse?.error || !tokenResponse?.access_token) {
-          setError(tokenResponse?.error_description || 'Google sign-in was cancelled.');
-          return;
-        }
-        setLoading(true);
-        try {
-          const data = await api.auth.google({ accessToken: tokenResponse.access_token });
-          localStorage.setItem('sonic_token', data.token);
-          onSuccessRef.current?.(data.user);
-          onCloseRef.current?.();
-        } catch (err) {
-          setError(err.message);
-        } finally {
-          setLoading(false);
-        }
-      },
     });
-
-    tokenClient.requestAccessToken({ prompt: 'select_account' });
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   };
 
   const handleSubmit = async (e) => {

@@ -798,6 +798,24 @@ export default function App() {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
+    // Handle Google OAuth2 redirect hash (#access_token=...)
+    if (window.location.hash && window.location.hash.includes('access_token=')) {
+      const hashParams = new URLSearchParams(window.location.hash.substring(1));
+      const accessToken = hashParams.get('access_token');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+      if (accessToken) {
+        api.auth
+          .google({ accessToken })
+          .then((data) => {
+            localStorage.setItem('sonic_token', data.token);
+            setUser(data.user);
+          })
+          .catch((err) => console.error('Google redirect login failed:', err));
+        return;
+      }
+    }
+
     const token = localStorage.getItem('sonic_token');
     if (token) {
       api.auth
