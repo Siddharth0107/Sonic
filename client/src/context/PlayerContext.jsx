@@ -1,0 +1,476 @@
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { io } from 'socket.io-client';
+import { api, API_ORIGIN, mediaUrl } from '../api/client';
+
+const PlayerContext = createContext(null);
+
+export function PlayerProvider({ children, user }) {
+  const audioRef = useRef(new Audio());
+  const videoElementRef = useRef(null);
+  const socketRef = useRef(null);
+  const isRemoteSyncRef = useRef(false);
+
+  const [currentTrack, setCurrentTrack] = useState(null);
+  const [queue, setQueue] = useState([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(0.85);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState('off'); // 'off' | 'all' | 'one'
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [showQueue, setShowQueue] = useState(false);
+
+  const [jamRoom, setJamRoom] = useState(null);
+
+  const getActiveMediaEl = useCallback(() => {
+    if (currentTrack?.mediaType === 'video' && videoElementRef.current) {
+      return videoElementRef.current;
+    }
+    return audioRef.current;
+  }, [currentTrack]);
+
+  // Connect Socket.io once & auto-rejoin persisted Jam on connect/reconnect
+  useEffect(() => {
+    const socket = io(API_ORIGIN || '/', { transports: ['websocket', 'polling'] });
+    socketRef.current = socket;
+
+    const tryAutoRejoin = () => {
+      const savedCode = localStorage.getItem('sonic_jam_code');
+      if (!savedCode) return;
+      socket.emit('jam:join', { code: savedCode, user }, (res) => {
+        if (res?.ok) {
+          setJamRoom(res.room);
+        } else {
+          localStorage.removeItem('sonic_jam_code');
+          setJamRoom(null);
+        }
+      });
+    };
+
+    socket.on('connect', tryAutoRejoin);
+
+    socket.on('jam:ended', () => {
+      localStorage.removeItem('sonic_jam_code');
+      setJamRoom(null);
+    });
+
+    socket.on('jam:state', (roomState) => {
+      setJamRoom(roomState);
+      if (roomState.queue) {
+        setQueue(roomState.queue);
+      }
+      if (roomState.syncPlayback && roomState.currentTrack) {
+        isRemoteSyncRef.current = true;
+        setCurrentTrack((prev) => {
+          const same = prev && prev._id === roomState.currentTrack._id;
+          return same ? prev : roomState.currentTrack;
+        });
+        setIsPlaying(Boolean(roomState.isPlaying));
+
+        setTimeout(() => {
+          const el =
+            roomState.currentTrack.mediaType === 'video' && videoElementRef.current
+              ? videoElementRef.current
+              : audioRef.current;
+          if (el && Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
+            el.currentTime = roomState.position || 0;
+          }
+          isRemoteSyncRef.current = false;
+        }, 120);
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
+
+  // Load track into audio element (when audio) or pause audio when video
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!currentTrack) {
+      audio.pause();
+      return;
+    }
+
+    if (currentTrack.mediaType === 'video') {
+      audio.pause();
+      setShowVideoModal(true);
+    } else {
+      const resolvedUrl = new URL(mediaUrl(currentTrack.fileUrl), window.location.origin).href;
+      if (audio.src !== resolvedUrl) {
+        audio.src = resolvedUrl;
+        audio.load();
+      }
+      audio.volume = volume;
+      if (isPlaying) {
+        audio.play().catch(() => {});
+      } else {
+        audio.pause();
+      }
+    }
+  }, [currentTrack, isPlaying]);
+
+  // Sync volume
+  useEffect(() => {
+    audioRef.current.volume = volume;
+    if (videoElementRef.current) {
+      videoElementRef.current.volume = volume;
+    }
+  }, [volume]);
+
+  const handleNext = useCallback(() => {
+    if (!queue.length || !currentTrack) return;
+    if (repeat === 'one') {
+      const el = getActiveMediaEl();
+      if (el) {
+        el.currentTime = 0;
+        el.play().catch(() => {});
+      }
+      return;
+    }
+
+    const idx = queue.findIndex((t) => t._id === currentTrack._id);
+    let nextIdx = idx + 1;
+    if (shuffle && queue.length > 1) {
+      do {
+        nextIdx = Math.floor(Math.random() * queue.length);
+      } while (nextIdx === idx);
+    } else if (nextIdx >= queue.length) {
+      if (repeat === 'all') nextIdx = 0;
+      else {
+        setIsPlaying(false);
+        return;
+      }
+    }
+
+    const nextTrack = queue[nextIdx];
+    if (nextTrack) {
+      setCurrentTrack(nextTrack);
+      setIsPlaying(true);
+      api.tracks.recordPlay(nextTrack._id).catch(() => {});
+      if (jamRoom && socketRef.current) {
+        socketRef.current.emit('jam:sync_playback', {
+          code: jamRoom.code,
+          currentTrack: nextTrack,
+          isPlaying: true,
+          position: 0,
+        });
+      }
+    }
+  }, [queue, currentTrack, repeat, shuffle, jamRoom, getActiveMediaEl]);
+
+  const handlePrev = useCallback(() => {
+    const el = getActiveMediaEl();
+    if (el && el.currentTime > 3) {
+      el.currentTime = 0;
+      return;
+    }
+    if (!queue.length || !currentTrack) return;
+    const idx = queue.findIndex((t) => t._id === currentTrack._id);
+    const prevIdx = idx <= 0 ? queue.length - 1 : idx - 1;
+    const prevTrack = queue[prevIdx];
+    if (prevTrack) {
+      setCurrentTrack(prevTrack);
+      setIsPlaying(true);
+      if (jamRoom && socketRef.current) {
+        socketRef.current.emit('jam:sync_playback', {
+          code: jamRoom.code,
+          currentTrack: prevTrack,
+          isPlaying: true,
+          position: 0,
+        });
+      }
+    }
+  }, [queue, currentTrack, jamRoom, getActiveMediaEl]);
+
+  // Audio event listeners
+  useEffect(() => {
+    const audio = audioRef.current;
+    const onTime = () => setCurrentTime(audio.currentTime || 0);
+    const onMeta = () => setDuration(audio.duration || 0);
+    const onEnded = () => handleNext();
+
+    audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('loadedmetadata', onMeta);
+    audio.addEventListener('ended', onEnded);
+    return () => {
+      audio.removeEventListener('timeupdate', onTime);
+      audio.removeEventListener('loadedmetadata', onMeta);
+      audio.removeEventListener('ended', onEnded);
+    };
+  }, [handleNext]);
+
+  const playTrack = useCallback(
+    (track, list = null) => {
+      if (!track) return;
+      if (list && Array.isArray(list)) {
+        setQueue(list);
+      } else {
+        setQueue((prev) => (prev.some((t) => t._id === track._id) ? prev : [track, ...prev]));
+      }
+      setCurrentTrack(track);
+      setIsPlaying(true);
+      setCurrentTime(0);
+      api.tracks.recordPlay(track._id).catch(() => {});
+
+      if (jamRoom && socketRef.current && !isRemoteSyncRef.current) {
+        socketRef.current.emit('jam:sync_playback', {
+          code: jamRoom.code,
+          currentTrack: track,
+          isPlaying: true,
+          position: 0,
+        });
+      }
+    },
+    [jamRoom]
+  );
+
+  const togglePlay = useCallback(() => {
+    if (!currentTrack) return;
+    const next = !isPlaying;
+    setIsPlaying(next);
+
+    if (currentTrack.mediaType === 'video' && videoElementRef.current) {
+      if (next) videoElementRef.current.play().catch(() => {});
+      else videoElementRef.current.pause();
+    }
+
+    if (jamRoom && socketRef.current && !isRemoteSyncRef.current) {
+      const el = getActiveMediaEl();
+      socketRef.current.emit('jam:sync_playback', {
+        code: jamRoom.code,
+        isPlaying: next,
+        position: el ? el.currentTime : currentTime,
+      });
+    }
+  }, [currentTrack, isPlaying, jamRoom, currentTime, getActiveMediaEl]);
+
+  const seekTo = useCallback(
+    (time) => {
+      const el = getActiveMediaEl();
+      if (el) {
+        el.currentTime = time;
+        setCurrentTime(time);
+      }
+      if (jamRoom && socketRef.current && !isRemoteSyncRef.current) {
+        socketRef.current.emit('jam:sync_playback', {
+          code: jamRoom.code,
+          position: time,
+        });
+      }
+    },
+    [jamRoom, getActiveMediaEl]
+  );
+
+  const addToQueue = useCallback(
+    (track) => {
+      setQueue((prev) => (prev.some((t) => t._id === track._id) ? prev : [...prev, track]));
+      if (jamRoom && socketRef.current) {
+        socketRef.current.emit('jam:add_to_queue', {
+          code: jamRoom.code,
+          track,
+          addedBy: user?.displayName || user?.username || 'Someone',
+        });
+      }
+    },
+    [jamRoom, user]
+  );
+
+  const createJam = (name) =>
+    new Promise((resolve, reject) => {
+      socketRef.current?.emit(
+        'jam:create',
+        { user, name, initialTrack: currentTrack },
+        (res) => {
+          if (res?.ok) {
+            localStorage.setItem('sonic_jam_code', res.room.code);
+            setJamRoom(res.room);
+            resolve(res.room);
+          } else {
+            reject(new Error(res?.error || 'Failed to create Jam'));
+          }
+        }
+      );
+    });
+
+  const joinJam = (code) =>
+    new Promise((resolve, reject) => {
+      socketRef.current?.emit('jam:join', { code, user }, (res) => {
+        if (res?.ok) {
+          localStorage.setItem('sonic_jam_code', res.room.code);
+          setJamRoom(res.room);
+          resolve(res.room);
+        } else {
+          reject(new Error(res?.error || 'Jam not found'));
+        }
+      });
+    });
+
+  const leaveJam = () => {
+    localStorage.removeItem('sonic_jam_code');
+    socketRef.current?.emit('jam:leave');
+    setJamRoom(null);
+  };
+
+  const endJam = () => {
+    if (!jamRoom) return;
+    localStorage.removeItem('sonic_jam_code');
+    socketRef.current?.emit('jam:end', { code: jamRoom.code });
+    setJamRoom(null);
+  };
+
+  const sendJamChat = (text) => {
+    if (!jamRoom || !text.trim()) return;
+    socketRef.current?.emit('jam:chat', { code: jamRoom.code, user, text });
+  };
+
+  const removeFromJamQueue = (trackId) => {
+    if (!jamRoom) return;
+    socketRef.current?.emit('jam:remove_from_queue', { code: jamRoom.code, trackId });
+  };
+
+  const reorderQueue = useCallback((fromIndex, toIndex) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    setQueue((prev) => {
+      if (fromIndex >= prev.length || toIndex >= prev.length) return prev;
+      const updated = [...prev];
+      const [moved] = updated.splice(fromIndex, 1);
+      updated.splice(toIndex, 0, moved);
+      return updated;
+    });
+  }, []);
+
+  const reorderJamQueue = useCallback(
+    (fromIndex, toIndex) => {
+      if (!jamRoom || fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+      reorderQueue(fromIndex, toIndex);
+      socketRef.current?.emit('jam:reorder_queue', {
+        code: jamRoom.code,
+        fromIndex,
+        toIndex,
+      });
+    },
+    [jamRoom, reorderQueue]
+  );
+
+  // Media Session API for OS notification bar & lock-screen background controls
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !currentTrack) return;
+
+    const artwork = currentTrack.coverUrl
+      ? [
+          {
+            src: new URL(mediaUrl(currentTrack.coverUrl), window.location.origin).href,
+            sizes: '512x512',
+            type: 'image/png',
+          },
+        ]
+      : [];
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: currentTrack.title || 'Unknown Track',
+      artist: currentTrack.artist || 'Sonic',
+      album: currentTrack.album || 'Sonic Free Music',
+      artwork,
+    });
+
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+  }, [currentTrack, isPlaying]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+
+    const handlers = {
+      play: () => {
+        if (!isPlaying) togglePlay();
+      },
+      pause: () => {
+        if (isPlaying) togglePlay();
+      },
+      previoustrack: () => handlePrev(),
+      nexttrack: () => handleNext(),
+      seekto: (details) => {
+        if (typeof details.seekTime === 'number') {
+          seekTo(details.seekTime);
+        }
+      },
+      seekbackward: (details) => {
+        const offset = details.seekOffset || 10;
+        seekTo(Math.max(0, currentTime - offset));
+      },
+      seekforward: (details) => {
+        const offset = details.seekOffset || 10;
+        seekTo(Math.min(duration || currentTime + offset, currentTime + offset));
+      },
+    };
+
+    Object.entries(handlers).forEach(([action, fn]) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, fn);
+      } catch {
+        // Ignore unsupported action on older browsers
+      }
+    });
+
+    if (duration > 0 && 'setPositionState' in navigator.mediaSession) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration,
+          playbackRate: 1,
+          position: Math.min(currentTime, duration),
+        });
+      } catch {
+        // Ignore invalid position state
+      }
+    }
+  }, [isPlaying, togglePlay, handlePrev, handleNext, seekTo, currentTime, duration]);
+
+  return (
+    <PlayerContext.Provider
+      value={{
+        currentTrack,
+        queue,
+        setQueue,
+        isPlaying,
+        setIsPlaying,
+        currentTime,
+        setCurrentTime,
+        duration,
+        setDuration,
+        volume,
+        setVolume,
+        shuffle,
+        setShuffle,
+        repeat,
+        setRepeat,
+        showVideoModal,
+        setShowVideoModal,
+        showQueue,
+        setShowQueue,
+        videoElementRef,
+        playTrack,
+        togglePlay,
+        seekTo,
+        handleNext,
+        handlePrev,
+        addToQueue,
+        jamRoom,
+        createJam,
+        joinJam,
+        leaveJam,
+        endJam,
+        sendJamChat,
+        removeFromJamQueue,
+        reorderQueue,
+        reorderJamQueue,
+      }}
+    >
+      {children}
+    </PlayerContext.Provider>
+  );
+}
+
+export const usePlayer = () => useContext(PlayerContext);
+

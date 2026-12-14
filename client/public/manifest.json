@@ -1,0 +1,10 @@
+{
+  "name": "Sonic — Free Music & Video",
+  "short_name": "Sonic",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0e",
+  "theme_color": "#FA243C",
+  "description": "100% free music & video streaming with live Jams, playlists, liked videos, and local uploads."
+}
+
