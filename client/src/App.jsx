@@ -915,7 +915,6 @@ function MainApp({ user, setUser }) {
                     isLiked={likedIds.has(String(track._id))}
                     onToggleLike={handleToggleLike}
                     onNotify={notify}
-                    onNotify={notify}
                     onRemoveFromPlaylist={
                       user && (selectedPlaylist.owner?._id || selectedPlaylist.owner) === user.id
                         ? (trackId) => handleRemoveFromPlaylist(selectedPlaylist._id, trackId)
