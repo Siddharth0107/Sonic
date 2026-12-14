@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import Playlist from '../models/Playlist.js';
 import Track from '../models/Track.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
-import { isDriveEnabled, uploadToDrive } from '../utils/driveStorage.js';
+import { saveUploadedFile } from '../utils/storage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -71,10 +71,10 @@ router.post('/', requireAuth, uploadCover.single('cover'), async (req, res) => {
       return res.status(400).json({ error: 'Playlist name is required' });
     }
 
-    let coverUrl = req.file ? `/api/stream/${req.file.filename}` : '';
-    if (req.file && isDriveEnabled()) {
-      const uploaded = await uploadToDrive(req.file.path, req.file.filename, req.file.mimetype);
-      coverUrl = uploaded.streamUrl;
+    let coverUrl = '';
+    if (req.file) {
+      const saved = await saveUploadedFile(req.file);
+      coverUrl = saved.streamUrl;
     }
 
     const playlist = await Playlist.create({
@@ -108,12 +108,8 @@ router.patch('/:id', requireAuth, uploadCover.single('cover'), async (req, res) 
       playlist.isPublic = req.body.isPublic === true || req.body.isPublic === 'true';
     }
     if (req.file) {
-      if (isDriveEnabled()) {
-        const uploaded = await uploadToDrive(req.file.path, req.file.filename, req.file.mimetype);
-        playlist.coverUrl = uploaded.streamUrl;
-      } else {
-        playlist.coverUrl = `/api/stream/${req.file.filename}`;
-      }
+      const saved = await saveUploadedFile(req.file);
+      playlist.coverUrl = saved.streamUrl;
     }
     await playlist.save();
 

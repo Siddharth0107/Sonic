@@ -7,7 +7,7 @@ import Track from '../models/Track.js';
 import Playlist from '../models/Playlist.js';
 import User from '../models/User.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
-import { isDriveEnabled, uploadToDrive, deleteFromDrive } from '../utils/driveStorage.js';
+import { saveUploadedFile, deleteStoredFile } from '../utils/storage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -136,28 +136,8 @@ router.post(
         });
       }
 
-      let fileUrl = `/api/stream/${mediaFile.filename}`;
-      let storedFileName = mediaFile.filename;
-      let coverUrl = coverFile ? `/api/stream/${coverFile.filename}` : '';
-
-      if (isDriveEnabled()) {
-        const uploadedMedia = await uploadToDrive(
-          mediaFile.path,
-          mediaFile.filename,
-          mediaFile.mimetype
-        );
-        fileUrl = uploadedMedia.streamUrl;
-        storedFileName = `gdrive:${uploadedMedia.fileId}`;
-
-        if (coverFile) {
-          const uploadedCover = await uploadToDrive(
-            coverFile.path,
-            coverFile.filename,
-            coverFile.mimetype
-          );
-          coverUrl = uploadedCover.streamUrl;
-        }
-      }
+      const savedMedia = await saveUploadedFile(mediaFile);
+      const savedCover = coverFile ? await saveUploadedFile(coverFile) : null;
 
       const track = await Track.create({
         title: cleanTitle,
@@ -166,12 +146,12 @@ router.post(
         genre: (req.body.genre || (isVideo ? 'Music Video' : 'Local')).trim(),
         mediaType,
         duration: Number(req.body.duration) || 0,
-        fileUrl,
-        fileName: storedFileName,
+        fileUrl: savedMedia.streamUrl,
+        fileName: savedMedia.storedFileName,
         originalFileName: origNameLower,
         fileSize: mediaFile.size || 0,
         mimeType: mediaFile.mimetype,
-        coverUrl,
+        coverUrl: savedCover ? savedCover.streamUrl : '',
         uploadedBy: req.user._id,
         isLocalUpload: true,
       });
@@ -205,16 +185,8 @@ router.patch(
 
       const coverFile = req.files?.cover?.[0];
       if (coverFile) {
-        if (isDriveEnabled()) {
-          const uploadedCover = await uploadToDrive(
-            coverFile.path,
-            coverFile.filename,
-            coverFile.mimetype
-          );
-          track.coverUrl = uploadedCover.streamUrl;
-        } else {
-          track.coverUrl = `/api/stream/${coverFile.filename}`;
-        }
+        const savedCover = await saveUploadedFile(coverFile);
+        track.coverUrl = savedCover.streamUrl;
       }
 
       await track.save();
@@ -273,12 +245,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
     }
 
     if (track.fileName) {
-      if (track.fileName.startsWith('gdrive:')) {
-        await deleteFromDrive(track.fileName.replace('gdrive:', ''));
-      } else {
-        const filePath = path.join(uploadsDir, track.fileName);
-        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      }
+      await deleteStoredFile(track.fileName);
     }
 
     await Promise.all([

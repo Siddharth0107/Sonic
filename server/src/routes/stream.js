@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { streamFromDrive } from '../utils/driveStorage.js';
+import { streamFromMega } from '../utils/megaStorage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,6 +27,10 @@ const MIME_MAP = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
 };
+
+router.get('/mega/:nodeId', (req, res) => {
+  streamFromMega(req.params.nodeId, req, res);
+});
 
 router.get('/gdrive/:fileId', (req, res) => {
   streamFromDrive(req.params.fileId, req, res);

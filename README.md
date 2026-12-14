@@ -15,3 +15,4 @@
    - Build Command: `npm run build`
    - Output Directory: `dist`
    - Env Var: `VITE_API_URL=https://your-render-backend.onrender.com`
+
