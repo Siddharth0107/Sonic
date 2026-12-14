@@ -1,30 +1,74 @@
 import { google } from 'googleapis';
 import fs from 'fs';
 
+function getDriveTokens() {
+  const multi = (process.env.GOOGLE_DRIVE_REFRESH_TOKENS || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (multi.length > 0) return multi;
+
+  const single = (process.env.GOOGLE_DRIVE_REFRESH_TOKEN || '').trim();
+  return single ? [single] : [];
+}
+
 export function isDriveEnabled() {
   return Boolean(
-    process.env.GOOGLE_DRIVE_REFRESH_TOKEN &&
+    getDriveTokens().length > 0 &&
       process.env.GOOGLE_CLIENT_ID &&
       process.env.GOOGLE_CLIENT_SECRET
   );
 }
 
-function getDriveClient() {
+function getDriveClientByIndex(index = 0) {
+  const tokens = getDriveTokens();
+  const refreshToken = tokens[index];
+  if (!refreshToken) {
+    throw new Error(`Google Drive token #${index} is not configured`);
+  }
+
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   );
-  oauth2Client.setCredentials({
-    refresh_token: process.env.GOOGLE_DRIVE_REFRESH_TOKEN,
-  });
+  oauth2Client.setCredentials({ refresh_token: refreshToken });
   return google.drive({ version: 'v3', auth: oauth2Client });
 }
 
+async function pickDriveWithSpace(fileSizeBytes = 0) {
+  const tokens = getDriveTokens();
+  // Leave at least 50 MB buffer on each 15 GB drive
+  const BUFFER_BYTES = 50 * 1024 * 1024;
+
+  for (let i = 0; i < tokens.length; i++) {
+    try {
+      const drive = getDriveClientByIndex(i);
+      const about = await drive.about.get({ fields: 'storageQuota' });
+      const quota = about.data.storageQuota || {};
+      const limit = Number(quota.limit || 0);
+      const usage = Number(quota.usage || 0);
+
+      // If unlimited (0) or has enough room, pick this drive
+      if (limit === 0 || limit - usage > fileSizeBytes + BUFFER_BYTES) {
+        return { index: i, drive };
+      }
+    } catch (err) {
+      console.error(`Drive #${i} quota check failed:`, err.message);
+    }
+  }
+
+  // Fallback to first drive if quota checks failed
+  return { index: 0, drive: getDriveClientByIndex(0) };
+}
+
 export async function uploadToDrive(localFilePath, fileName, mimeType) {
-  const drive = getDriveClient();
-  const parents = process.env.GOOGLE_DRIVE_FOLDER_ID
-    ? [process.env.GOOGLE_DRIVE_FOLDER_ID]
-    : undefined;
+  const stat = fs.statSync(localFilePath);
+  const { index, drive } = await pickDriveWithSpace(stat.size);
+
+  const folderIds = (process.env.GOOGLE_DRIVE_FOLDER_ID || '')
+    .split(',')
+    .map((f) => f.trim());
+  const parents = folderIds[index] ? [folderIds[index]] : undefined;
 
   const res = await drive.files.create({
     requestBody: {
@@ -42,25 +86,36 @@ export async function uploadToDrive(localFilePath, fileName, mimeType) {
     fs.unlinkSync(localFilePath);
   }
 
+  const compositeId = `${index}:${res.data.id}`;
   return {
-    fileId: res.data.id,
-    streamUrl: `/api/stream/gdrive/${res.data.id}`,
+    fileId: compositeId,
+    streamUrl: `/api/stream/gdrive/${compositeId}`,
   };
 }
 
-export async function deleteFromDrive(fileId) {
-  if (!isDriveEnabled() || !fileId) return;
+function parseCompositeId(rawId) {
+  if (rawId.includes(':')) {
+    const [idxStr, fileId] = rawId.split(':');
+    return { index: Number(idxStr) || 0, fileId };
+  }
+  return { index: 0, fileId: rawId };
+}
+
+export async function deleteFromDrive(rawId) {
+  if (!isDriveEnabled() || !rawId) return;
   try {
-    const drive = getDriveClient();
+    const { index, fileId } = parseCompositeId(rawId);
+    const drive = getDriveClientByIndex(index);
     await drive.files.delete({ fileId });
   } catch (err) {
     console.error('Drive delete error:', err.message);
   }
 }
 
-export async function streamFromDrive(fileId, req, res) {
+export async function streamFromDrive(rawId, req, res) {
   try {
-    const drive = getDriveClient();
+    const { index, fileId } = parseCompositeId(rawId);
+    const drive = getDriveClientByIndex(index);
     const meta = await drive.files.get({
       fileId,
       fields: 'size, mimeType',
@@ -110,4 +165,3 @@ export async function streamFromDrive(fileId, req, res) {
     }
   }
 }
-
