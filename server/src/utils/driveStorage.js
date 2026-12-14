@@ -1,6 +1,8 @@
 import { google } from 'googleapis';
 import fs from 'fs';
 
+const folderCache = new Map();
+
 function getDriveTokens() {
   const multi = (process.env.GOOGLE_DRIVE_REFRESH_TOKENS || '')
     .split(',')
@@ -35,9 +37,58 @@ function getDriveClientByIndex(index = 0) {
   return google.drive({ version: 'v3', auth: oauth2Client });
 }
 
+async function findOrCreateFolder(drive, index, name, parentId = null) {
+  const cacheKey = `${index}:${parentId || 'root'}:${name}`;
+  if (folderCache.has(cacheKey)) {
+    return folderCache.get(cacheKey);
+  }
+
+  const parentFilter = parentId ? ` and '${parentId}' in parents` : ` and 'root' in parents`;
+  const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${name}' and trashed = false${parentFilter}`;
+
+  const existing = await drive.files.list({
+    q,
+    fields: 'files(id, name)',
+    pageSize: 1,
+  });
+
+  if (existing.data.files?.length > 0) {
+    const id = existing.data.files[0].id;
+    folderCache.set(cacheKey, id);
+    return id;
+  }
+
+  const created = await drive.files.create({
+    requestBody: {
+      name,
+      mimeType: 'application/vnd.google-apps.folder',
+      ...(parentId ? { parents: [parentId] } : {}),
+    },
+    fields: 'id',
+  });
+
+  folderCache.set(cacheKey, created.data.id);
+  return created.data.id;
+}
+
+async function getOrganizedFolderId(drive, index, mimeType = '') {
+  const customRoots = (process.env.GOOGLE_DRIVE_FOLDER_ID || '')
+    .split(',')
+    .map((f) => f.trim());
+  const rootParent = customRoots[index] || null;
+
+  const sonicRootId = await findOrCreateFolder(drive, index, 'Sonic_Media', rootParent);
+  const subName = mimeType.startsWith('video/')
+    ? 'Video'
+    : mimeType.startsWith('image/')
+    ? 'Covers'
+    : 'Audio';
+
+  return findOrCreateFolder(drive, index, subName, sonicRootId);
+}
+
 async function pickDriveWithSpace(fileSizeBytes = 0) {
   const tokens = getDriveTokens();
-  // Leave at least 50 MB buffer on each 15 GB drive
   const BUFFER_BYTES = 50 * 1024 * 1024;
 
   for (let i = 0; i < tokens.length; i++) {
@@ -48,7 +99,6 @@ async function pickDriveWithSpace(fileSizeBytes = 0) {
       const limit = Number(quota.limit || 0);
       const usage = Number(quota.usage || 0);
 
-      // If unlimited (0) or has enough room, pick this drive
       if (limit === 0 || limit - usage > fileSizeBytes + BUFFER_BYTES) {
         return { index: i, drive };
       }
@@ -57,7 +107,6 @@ async function pickDriveWithSpace(fileSizeBytes = 0) {
     }
   }
 
-  // Fallback to first drive if quota checks failed
   return { index: 0, drive: getDriveClientByIndex(0) };
 }
 
@@ -65,15 +114,12 @@ export async function uploadToDrive(localFilePath, fileName, mimeType) {
   const stat = fs.statSync(localFilePath);
   const { index, drive } = await pickDriveWithSpace(stat.size);
 
-  const folderIds = (process.env.GOOGLE_DRIVE_FOLDER_ID || '')
-    .split(',')
-    .map((f) => f.trim());
-  const parents = folderIds[index] ? [folderIds[index]] : undefined;
+  const folderId = await getOrganizedFolderId(drive, index, mimeType);
 
   const res = await drive.files.create({
     requestBody: {
       name: fileName,
-      parents,
+      parents: [folderId],
     },
     media: {
       mimeType,

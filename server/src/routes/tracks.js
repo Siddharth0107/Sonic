@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -46,6 +47,15 @@ const upload = multer({
   fileFilter,
   limits: { fileSize: 250 * 1024 * 1024 }, // 250MB max per file
 });
+
+const computeFileHash = (filePath) =>
+  new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('error', reject);
+  });
 
 const router = express.Router();
 
@@ -113,26 +123,17 @@ router.post(
         /\.(mp4|webm|mov|mkv|m4v)$/i.test(mediaFile.originalname);
       const mediaType = isVideo ? 'video' : 'audio';
 
-      // Prevent duplicate uploads with same filename, or same title + size + mediaType
-      const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const duplicate = await Track.findOne({
-        $or: [
-          { originalFileName: origNameLower },
-          {
-            mediaType,
-            title: new RegExp(`^${escapeRegex(cleanTitle)}$`, 'i'),
-          },
-          ...(mediaFile.size
-            ? [{ mediaType, fileSize: mediaFile.size }]
-            : []),
-        ],
-      });
+      // Deduplicate by exact file content (SHA-256 hash):
+      // - Blocks identical songs even if renamed (song1.mp3 vs song2.mp3)
+      // - Allows different songs that happen to share the same filename
+      const fileHash = await computeFileHash(mediaFile.path);
+      const duplicate = await Track.findOne({ fileHash });
 
       if (duplicate) {
         if (fs.existsSync(mediaFile.path)) fs.unlinkSync(mediaFile.path);
         if (coverFile && fs.existsSync(coverFile.path)) fs.unlinkSync(coverFile.path);
         return res.status(409).json({
-          error: `"${cleanTitle}" already exists in the library (duplicate file or title).`,
+          error: `This exact track is already in the library as "${duplicate.title}".`,
         });
       }
 
@@ -150,6 +151,7 @@ router.post(
         fileName: savedMedia.storedFileName,
         originalFileName: origNameLower,
         fileSize: mediaFile.size || 0,
+        fileHash,
         mimeType: mediaFile.mimetype,
         coverUrl: savedCover ? savedCover.streamUrl : '',
         uploadedBy: req.user._id,
