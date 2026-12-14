@@ -179,7 +179,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 
             {loading && (
               <p className="text-xs text-center text-white/70 animate-pulse pt-1">
-                Signing in... (first request may take ~20s if server is waking up)
+                Signing in...
               </p>
             )}
             {error && <p className="text-xs text-[#FF453A] pt-1">{error}</p>}
