@@ -26,12 +26,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
   }, [onSuccess, onClose]);
 
   useEffect(() => {
-    const onPageShow = () => setLoading(false);
-    window.addEventListener('pageshow', onPageShow);
-    return () => window.removeEventListener('pageshow', onPageShow);
-  }, []);
-
-  useEffect(() => {
     if (!isOpen) {
       setStep('options');
       setError('');
