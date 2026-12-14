@@ -1,5 +1,5 @@
 import React from 'react';
-import { mediaUrl } from '../api/client';
+import CoverArt from './CoverArt';
 import {
   Home,
   Search,
@@ -119,18 +119,15 @@ export default function Sidebar({
                       : 'text-white/60 hover:text-white hover:bg-white/6'
                   }`}
                 >
-                  {cover ? (
-                    <img
-                      src={mediaUrl(cover)}
-                      alt=""
-                      className="w-6 h-6 rounded-md object-cover shrink-0"
+                  <div className="w-6 h-6 rounded-md overflow-hidden shrink-0">
+                    <CoverArt
+                      src={cover}
+                      id={pl._id}
+                      title={pl.name}
+                      type="playlist"
+                      iconSize={13}
                     />
-                  ) : (
-                    <ListMusic
-                      size={16}
-                      className={active ? 'text-[#FA243C] shrink-0' : 'text-white/40 shrink-0'}
-                    />
-                  )}
+                  </div>
                   <span className="truncate">{pl.name}</span>
                 </button>
               );

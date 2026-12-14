@@ -13,7 +13,7 @@ import {
   Globe,
   Lock,
 } from 'lucide-react';
-import { api, mediaUrl } from './api/client';
+import { api } from './api/client';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import Sidebar from './components/Sidebar';
 import PlayerBar from './components/PlayerBar';
@@ -26,6 +26,7 @@ import AuthModal from './components/AuthModal';
 import QueueDrawer from './components/QueueDrawer';
 import PlaylistModal from './components/PlaylistModal';
 import ConfirmModal from './components/ConfirmModal';
+import CoverArt from './components/CoverArt';
 
 function MainApp({ user, setUser }) {
   const { playTrack, currentTrack, setQueue, jamRoom } = usePlayer();
@@ -581,12 +582,14 @@ function MainApp({ user, setUser }) {
           <div className="space-y-5">
             <div className="apple-glass rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#0A84FF] to-[#5E5CE6] flex items-center justify-center shadow-lg overflow-hidden shrink-0">
-                  {plCover ? (
-                    <img src={mediaUrl(plCover)} alt={selectedPlaylist.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <ListMusic size={28} className="text-white" />
-                  )}
+                <div className="w-16 h-16 rounded-2xl shadow-lg overflow-hidden shrink-0">
+                  <CoverArt
+                    src={plCover}
+                    id={selectedPlaylist._id}
+                    title={selectedPlaylist.name}
+                    type="playlist"
+                    iconSize={26}
+                  />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">

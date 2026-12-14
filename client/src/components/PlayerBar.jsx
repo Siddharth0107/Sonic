@@ -14,8 +14,8 @@ import {
   Radio,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { formatTime, getTrackGradient } from '../utils/format';
-import { mediaUrl } from '../api/client';
+import { formatTime } from '../utils/format';
+import CoverArt from './CoverArt';
 
 export default function PlayerBar({ likedIds, onToggleLike }) {
   const {
@@ -57,21 +57,13 @@ export default function PlayerBar({ likedIds, onToggleLike }) {
           className="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 group cursor-pointer"
           title={currentTrack.mediaType === 'video' ? 'Open Video Player' : currentTrack.title}
         >
-          {currentTrack.coverUrl ? (
-            <img
-              src={mediaUrl(currentTrack.coverUrl)}
-              alt={currentTrack.title}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div
-              className={`w-full h-full bg-gradient-to-br ${getTrackGradient(
-                currentTrack._id
-              )} flex items-center justify-center text-white font-bold text-sm`}
-            >
-              {currentTrack.title?.[0]?.toUpperCase() || 'S'}
-            </div>
-          )}
+          <CoverArt
+            src={currentTrack.coverUrl}
+            id={currentTrack._id}
+            title={currentTrack.title}
+            type={currentTrack.mediaType}
+            iconSize={18}
+          />
           {currentTrack.mediaType === 'video' && (
             <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
               <Film size={16} className="text-white" />

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Play, Pause, Heart, Film, Plus, ListPlus, Trash2, Pencil } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { formatTime, getTrackGradient } from '../utils/format';
-import { mediaUrl } from '../api/client';
+import { formatTime } from '../utils/format';
+import CoverArt from './CoverArt';
 
 export default function TrackRow({
   track,
@@ -44,17 +44,13 @@ export default function TrackRow({
         </button>
 
         <div className="relative w-10 h-10 rounded-lg overflow-hidden shrink-0">
-          {track.coverUrl ? (
-            <img src={mediaUrl(track.coverUrl)} alt={track.title} className="w-full h-full object-cover" />
-          ) : (
-            <div
-              className={`w-full h-full bg-gradient-to-br ${getTrackGradient(
-                track._id
-              )} flex items-center justify-center text-white text-xs font-bold`}
-            >
-              {track.title?.[0]?.toUpperCase() || 'S'}
-            </div>
-          )}
+          <CoverArt
+            src={track.coverUrl}
+            id={track._id}
+            title={track.title}
+            type={track.mediaType}
+            iconSize={16}
+          />
         </div>
 
         <div className="min-w-0 flex-1">

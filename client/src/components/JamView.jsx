@@ -12,8 +12,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { getTrackGradient } from '../utils/format';
-import { mediaUrl } from '../api/client';
+import CoverArt from './CoverArt';
 
 export default function JamView({ allTracks }) {
   const {
@@ -215,16 +214,14 @@ export default function JamView({ allTracks }) {
                         >
                           <Menu size={16} />
                         </span>
-                        <div
-                          className={`w-9 h-9 rounded-lg bg-gradient-to-br ${getTrackGradient(
-                            track._id
-                          )} flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden`}
-                        >
-                          {track.coverUrl ? (
-                            <img src={mediaUrl(track.coverUrl)} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            track.title?.[0]
-                          )}
+                        <div className="w-9 h-9 rounded-lg shrink-0 overflow-hidden">
+                          <CoverArt
+                            src={track.coverUrl}
+                            id={track._id}
+                            title={track.title}
+                            type={track.mediaType}
+                            iconSize={15}
+                          />
                         </div>
                         <div className="min-w-0">
                           <p className={`text-sm font-medium truncate ${active ? 'text-[#FA243C]' : ''}`}>

@@ -1,8 +1,7 @@
 import React from 'react';
 import { Play, Pause, Heart, Film, ListPlus, Plus } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { getTrackGradient } from '../utils/format';
-import { mediaUrl } from '../api/client';
+import CoverArt from './CoverArt';
 
 export default function TrackCard({
   track,
@@ -22,21 +21,14 @@ export default function TrackCard({
   return (
     <div className="apple-card rounded-2xl p-3 flex flex-col group">
       <div className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-white/5">
-        {track.coverUrl ? (
-          <img
-            src={mediaUrl(track.coverUrl)}
-            alt={track.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div
-            className={`w-full h-full bg-gradient-to-br ${getTrackGradient(
-              track._id
-            )} flex items-center justify-center text-white/90 text-3xl font-bold`}
-          >
-            {track.title?.[0]?.toUpperCase() || 'S'}
-          </div>
-        )}
+        <CoverArt
+          src={track.coverUrl}
+          id={track._id}
+          title={track.title}
+          type={track.mediaType}
+          iconSize={34}
+          className="w-full h-full transition-transform duration-500 group-hover:scale-105"
+        />
 
         {track.mediaType === 'video' && (
           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-[10px] font-semibold text-white flex items-center gap-1">
