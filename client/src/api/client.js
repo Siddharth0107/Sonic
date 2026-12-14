@@ -42,8 +42,11 @@ export const api = {
     register: (payload) => request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
     login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
     guest: () => request('/auth/guest', { method: 'POST' }),
-    google: (credential) =>
-      request('/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
+    google: (payload) =>
+      request('/auth/google', {
+        method: 'POST',
+        body: JSON.stringify(typeof payload === 'string' ? { credential: payload } : payload),
+      }),
     config: () => request('/auth/config'),
     me: () => request('/auth/me'),
   },

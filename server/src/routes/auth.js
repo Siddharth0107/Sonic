@@ -109,28 +109,50 @@ router.get('/config', (_req, res) => {
 
 router.post('/google', async (req, res) => {
   try {
-    const { credential } = req.body;
+    const { credential, accessToken } = req.body;
     const clientId = process.env.GOOGLE_CLIENT_ID;
     if (!clientId) {
       return res.status(503).json({
         error: 'Google Auth is not configured on the server yet (missing GOOGLE_CLIENT_ID in .env)',
       });
     }
-    if (!credential) {
-      return res.status(400).json({ error: 'Google credential token is required' });
+
+    let sub = '';
+    let email = '';
+    let name = '';
+    let picture = '';
+
+    if (accessToken) {
+      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!userInfoRes.ok) {
+        return res.status(401).json({ error: 'Invalid Google access token' });
+      }
+      const info = await userInfoRes.json();
+      sub = info.sub;
+      email = (info.email || '').toLowerCase();
+      name = info.name || '';
+      picture = info.picture || '';
+    } else if (credential) {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: clientId,
+      });
+      const payload = ticket.getPayload();
+      sub = payload?.sub || '';
+      email = (payload?.email || '').toLowerCase();
+      name = payload?.name || '';
+      picture = payload?.picture || '';
+    } else {
+      return res.status(400).json({ error: 'Google token is required' });
     }
 
-    const ticket = await googleClient.verifyIdToken({
-      idToken: credential,
-      audience: clientId,
-    });
-    const payload = ticket.getPayload();
-    if (!payload?.email) {
+    if (!email) {
       return res.status(400).json({ error: 'Invalid Google account payload' });
     }
 
-    const email = payload.email.toLowerCase();
-    let user = await User.findOne({ $or: [{ googleId: payload.sub }, { email }] });
+    let user = await User.findOne({ $or: [{ googleId: sub }, { email }] });
 
     if (!user) {
       const baseUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 20) || 'user';
@@ -142,14 +164,14 @@ router.post('/google', async (req, res) => {
       user = await User.create({
         username,
         email,
-        googleId: payload.sub,
-        displayName: payload.name || username,
-        avatarUrl: payload.picture || '',
+        googleId: sub,
+        displayName: name || username,
+        avatarUrl: picture,
         avatarColor,
       });
     } else if (!user.googleId) {
-      user.googleId = payload.sub;
-      if (payload.picture && !user.avatarUrl) user.avatarUrl = payload.picture;
+      user.googleId = sub;
+      if (picture && !user.avatarUrl) user.avatarUrl = picture;
       await user.save();
     }
 
