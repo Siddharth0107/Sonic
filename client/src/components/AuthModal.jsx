@@ -12,6 +12,13 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
   const [error, setError] = useState('');
   const [googleClientId, setGoogleClientId] = useState(import.meta.env.VITE_GOOGLE_CLIENT_ID || '');
   const googleBtnRef = useRef(null);
+  const onSuccessRef = useRef(onSuccess);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+    onCloseRef.current = onClose;
+  }, [onSuccess, onClose]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -43,8 +50,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
         try {
           const data = await api.auth.google(response.credential);
           localStorage.setItem('sonic_token', data.token);
-          onSuccess(data.user);
-          onClose();
+          onSuccessRef.current?.(data.user);
+          onCloseRef.current?.();
         } catch (err) {
           setError(err.message);
         } finally {
@@ -61,7 +68,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       width: 334,
       text: 'continue_with',
     });
-  }, [isOpen, step, googleClientId, onSuccess, onClose]);
+  }, [isOpen, step, googleClientId]);
 
   if (!isOpen) return null;
 
@@ -175,6 +182,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
               Continue with Email
             </button>
 
+            {loading && (
+              <p className="text-xs text-center text-white/70 animate-pulse pt-1">
+                Signing in... (first request may take ~20s if server is waking up)
+              </p>
+            )}
             {error && <p className="text-xs text-[#FF453A] pt-1">{error}</p>}
           </div>
         ) : (
