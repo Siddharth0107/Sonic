@@ -52,6 +52,14 @@ export function PlayerProvider({ children, user }) {
 
     socket.on('connect', tryAutoRejoin);
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (!socket.connected) socket.connect();
+        tryAutoRejoin();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     socket.on('jam:ended', () => {
       localStorage.removeItem('sonic_jam_code');
       setJamRoom(null);
@@ -68,15 +76,23 @@ export function PlayerProvider({ children, user }) {
           const same = prev && prev._id === roomState.currentTrack._id;
           return same ? prev : roomState.currentTrack;
         });
-        setIsPlaying(Boolean(roomState.isPlaying));
+        const shouldPlay = Boolean(roomState.isPlaying);
+        setIsPlaying(shouldPlay);
 
         setTimeout(() => {
           const el =
             roomState.currentTrack.mediaType === 'video' && videoElementRef.current
               ? videoElementRef.current
               : audioRef.current;
-          if (el && Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
-            el.currentTime = roomState.position || 0;
+          if (el) {
+            if (Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
+              el.currentTime = roomState.position || 0;
+            }
+            if (shouldPlay && el.paused) {
+              el.play().catch(() => {});
+            } else if (!shouldPlay && !el.paused) {
+              el.pause();
+            }
           }
           isRemoteSyncRef.current = false;
         }, 120);
@@ -84,6 +100,7 @@ export function PlayerProvider({ children, user }) {
     });
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       socket.disconnect();
     };
   }, []);

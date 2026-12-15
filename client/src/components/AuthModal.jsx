@@ -44,15 +44,30 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 
   if (!isOpen) return null;
 
-  const handleGoogleSignIn = () => {
-    if (!googleClientId) {
+  const handleGoogleSignIn = async () => {
+    let clientId = googleClientId;
+    if (!clientId) {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await api.auth.config();
+        clientId = res.googleClientId || '';
+        if (clientId) setGoogleClientId(clientId);
+      } catch {
+        // Handled below
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (!clientId) {
       setError('Google Auth is not configured on the server yet.');
       return;
     }
 
     setError('');
     const params = new URLSearchParams({
-      client_id: googleClientId,
+      client_id: clientId,
       redirect_uri: window.location.origin,
       response_type: 'token',
       scope: 'openid email profile',

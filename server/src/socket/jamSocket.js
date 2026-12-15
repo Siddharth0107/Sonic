@@ -14,6 +14,12 @@ const generateRoomCode = () => {
 
 const serializeRoom = (doc, syncPlayback = false) => {
   const participantsMap = roomParticipants.get(doc.code);
+  let livePosition = doc.position || 0;
+  if (syncPlayback && doc.isPlaying && doc.updatedAt) {
+    const elapsedSec = Math.max(0, (Date.now() - new Date(doc.updatedAt).getTime()) / 1000);
+    livePosition = livePosition + elapsedSec;
+  }
+
   return {
     code: doc.code,
     name: doc.name,
@@ -21,7 +27,7 @@ const serializeRoom = (doc, syncPlayback = false) => {
     hostName: doc.hostName,
     currentTrack: doc.currentTrack,
     isPlaying: doc.isPlaying,
-    position: doc.position,
+    position: livePosition,
     updatedAt: doc.updatedAt,
     queue: doc.queue || [],
     participants: participantsMap ? Array.from(participantsMap.values()) : [],
