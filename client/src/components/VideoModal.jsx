@@ -52,11 +52,14 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const [isHoveringControls, setIsHoveringControls] = useState(false);
 
   const captionInputRef = useRef(null);
   const captionMenuRef = useRef(null);
   const playerContainerRef = useRef(null);
   const moreMenuRef = useRef(null);
+  const hideTimerRef = useRef(null);
 
   const {
     currentTrack,
@@ -116,6 +119,32 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  // VLC-style auto-hide controls after 10s of inactivity while playing
+  const resetControlsTimer = () => {
+    setShowControls(true);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    if (isPlaying && !isHoveringControls && !showCaptionMenu && !showMoreMenu) {
+      hideTimerRef.current = setTimeout(() => {
+        setShowControls(false);
+      }, 10000);
+    }
+  };
+
+  useEffect(() => {
+    if (!showVideoModal) return;
+    if (!isPlaying || isHoveringControls || showCaptionMenu || showMoreMenu) {
+      setShowControls(true);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      return;
+    }
+    hideTimerRef.current = setTimeout(() => {
+      setShowControls(false);
+    }, 10000);
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [showVideoModal, isPlaying, isHoveringControls, showCaptionMenu, showMoreMenu]);
 
   const serverCaptions =
     Array.isArray(currentTrack?.captions) && currentTrack.captions.length > 0
@@ -330,9 +359,16 @@ export default function VideoModal({ likedIds, onToggleLike }) {
         </div>
 
         <div
-          className={`bg-black w-full relative ${
+          onMouseMove={resetControlsTimer}
+          onTouchStart={resetControlsTimer}
+          onMouseLeave={() => {
+            if (isPlaying && !showCaptionMenu && !showMoreMenu) {
+              setShowControls(false);
+            }
+          }}
+          className={`bg-black w-full relative overflow-hidden ${
             isFullscreen ? 'flex-1 min-h-0' : 'aspect-video'
-          }`}
+          } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
         >
           <video
             ref={videoElementRef}
@@ -340,7 +376,10 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             crossOrigin="anonymous"
             preload="metadata"
             playsInline
-            onClick={togglePlay}
+            onClick={() => {
+              resetControlsTimer();
+              togglePlay();
+            }}
             onLoadedMetadata={(e) => {
               setDuration(e.currentTarget.duration || 0);
               applyPendingSeek(e.currentTarget, currentTrack._id);
@@ -374,7 +413,9 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             }}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
             onEnded={handleNext}
-            className="w-full h-full object-contain cursor-pointer"
+            className={`w-full h-full object-contain ${
+              !showControls && isPlaying ? 'cursor-none' : 'cursor-pointer'
+            }`}
           >
             {availableCaptions.map((cap, idx) => (
               <track
@@ -403,10 +444,23 @@ export default function VideoModal({ likedIds, onToggleLike }) {
               <span className="text-xs font-medium text-white/85">Tap to Sync Video Playback</span>
             </button>
           )}
-        </div>
 
-        {/* Custom Controls Bar (replaces default browser controls) */}
-        <div className="px-4 sm:px-5 py-3 border-t border-white/10 bg-black/60 space-y-2.5 shrink-0">
+          {/* VLC-style auto-hiding overlay controls bar */}
+          <div
+            onMouseEnter={() => {
+              setIsHoveringControls(true);
+              setShowControls(true);
+            }}
+            onMouseLeave={() => {
+              setIsHoveringControls(false);
+              resetControlsTimer();
+            }}
+            className={`absolute bottom-0 inset-x-0 px-4 sm:px-5 pt-8 pb-3 bg-gradient-to-t from-black/90 via-black/60 to-transparent space-y-2.5 transition-all duration-300 ${
+              showControls
+                ? 'opacity-100 translate-y-0 pointer-events-auto'
+                : 'opacity-0 translate-y-2 pointer-events-none'
+            }`}
+          >
           <div className="flex items-center gap-2.5">
             <span className="text-[11px] tabular-nums text-white/65 min-w-[44px]">
               {formatVideoTime(currentTime)}
@@ -611,6 +665,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                 )}
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>
