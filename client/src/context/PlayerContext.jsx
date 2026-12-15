@@ -173,6 +173,15 @@ export function PlayerProvider({ children, user }) {
     }
   }, [user, jamRoom, applyRoomState]);
 
+  // Auto-open VideoModal only when switching to a different video track
+  useEffect(() => {
+    if (currentTrack?.mediaType === 'video') {
+      setShowVideoModal(true);
+    } else {
+      setShowVideoModal(false);
+    }
+  }, [currentTrack?._id, currentTrack?.mediaType]);
+
   // Load track into audio element (when audio) or pause audio when video
   useEffect(() => {
     const audio = audioRef.current;
@@ -183,7 +192,6 @@ export function PlayerProvider({ children, user }) {
 
     if (currentTrack.mediaType === 'video') {
       audio.pause();
-      setShowVideoModal(true);
     } else {
       const resolvedUrl = new URL(mediaUrl(currentTrack.fileUrl), window.location.origin).href;
       if (audio.src !== resolvedUrl) {
