@@ -185,7 +185,8 @@ export function setupJamSocket(io) {
         );
         if (!roomDoc) return;
 
-        io.to(normalized).emit('jam:state', serializeRoom(roomDoc, true, 'playback'));
+        // Broadcast to other participants only (avoid echoing back to sender)
+        socket.to(normalized).emit('jam:state', serializeRoom(roomDoc, true, 'playback'));
       } catch (err) {
         console.error('jam:sync_playback error:', err);
       }

@@ -77,7 +77,9 @@ export function PlayerProvider({ children, user }) {
             el.pause();
           }
         }
-        isRemoteSyncRef.current = false;
+        setTimeout(() => {
+          isRemoteSyncRef.current = false;
+        }, 500);
       }, 120);
     }
   }, []);

@@ -94,11 +94,15 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             playsInline
             onPlay={(e) => {
               setIsPlaying(true);
-              syncJamPlayback({ isPlaying: true, position: e.currentTarget.currentTime || 0 });
+              if (e.currentTarget.readyState >= 2) {
+                syncJamPlayback({ isPlaying: true, position: e.currentTarget.currentTime || 0 });
+              }
             }}
             onPause={(e) => {
               setIsPlaying(false);
-              syncJamPlayback({ isPlaying: false, position: e.currentTarget.currentTime || 0 });
+              if (!e.currentTarget.ended && e.currentTarget.readyState >= 2) {
+                syncJamPlayback({ isPlaying: false, position: e.currentTarget.currentTime || 0 });
+              }
             }}
             onSeeked={(e) => {
               syncJamPlayback({ position: e.currentTarget.currentTime || 0 });
