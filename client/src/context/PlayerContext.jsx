@@ -24,6 +24,18 @@ export function PlayerProvider({ children, user }) {
   const [playbackError, setPlaybackError] = useState('');
 
   const [jamRoom, setJamRoom] = useState(null);
+  const libraryTracksRef = useRef([]);
+
+  useEffect(() => {
+    api.tracks
+      .list()
+      .then((res) => {
+        if (Array.isArray(res.tracks)) {
+          libraryTracksRef.current = res.tracks;
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const getActiveMediaEl = useCallback(() => {
     if (currentTrack?.mediaType === 'video' && videoElementRef.current) {
@@ -194,8 +206,8 @@ export function PlayerProvider({ children, user }) {
     }
   }, [volume]);
 
-  const handleNext = useCallback(() => {
-    if (!queue.length || !currentTrack) return;
+  const handleNext = useCallback(async () => {
+    if (!currentTrack) return;
     if (repeat === 'one') {
       const el = getActiveMediaEl();
       if (el) {
@@ -207,24 +219,58 @@ export function PlayerProvider({ children, user }) {
 
     const idx = queue.findIndex((t) => t._id === currentTrack._id);
     let nextIdx = idx + 1;
+    let nextTrack = null;
+
     if (shuffle && queue.length > 1) {
       do {
         nextIdx = Math.floor(Math.random() * queue.length);
       } while (nextIdx === idx);
-    } else if (nextIdx >= queue.length) {
-      if (repeat === 'all') nextIdx = 0;
-      else {
+      nextTrack = queue[nextIdx];
+    } else if (nextIdx < queue.length) {
+      nextTrack = queue[nextIdx];
+    } else if (repeat === 'all' && queue.length > 0) {
+      nextTrack = queue[0];
+    } else {
+      // Queue ended and loop is off -> pick a shuffled track from the library (preferring same genre & mediaType)
+      let lib = libraryTracksRef.current;
+      if (!lib.length) {
+        try {
+          const res = await api.tracks.list();
+          lib = res.tracks || [];
+          libraryTracksRef.current = lib;
+        } catch {
+          lib = [];
+        }
+      }
+      const others = lib.filter((t) => t._id !== currentTrack._id);
+      const sameType = others.filter((t) => t.mediaType === currentTrack.mediaType);
+      const sameGenre = sameType.filter(
+        (t) => currentTrack.genre && t.genre === currentTrack.genre
+      );
+      const pool = sameGenre.length ? sameGenre : sameType.length ? sameType : others;
+
+      if (pool.length > 0) {
+        nextTrack = pool[Math.floor(Math.random() * pool.length)];
+        setQueue((prev) => (prev.some((t) => t._id === nextTrack._id) ? prev : [...prev, nextTrack]));
+        if (jamRoom && socketRef.current) {
+          socketRef.current.emit('jam:add_to_queue', {
+            code: jamRoom.code,
+            track: nextTrack,
+            addedBy: 'Autoplay',
+          });
+        }
+      } else {
         setIsPlaying(false);
         return;
       }
     }
 
-    const nextTrack = queue[nextIdx];
     if (nextTrack) {
       setCurrentTrack(nextTrack);
       setIsPlaying(true);
       api.tracks.recordPlay(nextTrack._id).catch(() => {});
       if (jamRoom && socketRef.current) {
+        setJamRoom((prev) => (prev ? { ...prev, currentTrack: nextTrack, isPlaying: true } : prev));
         socketRef.current.emit('jam:sync_playback', {
           code: jamRoom.code,
           currentTrack: nextTrack,
