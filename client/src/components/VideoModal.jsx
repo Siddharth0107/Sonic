@@ -47,6 +47,7 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 export default function VideoModal({ likedIds, onToggleLike }) {
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [selectedCaptionIdx, setSelectedCaptionIdx] = useState(0); // -1 = Off, 0+ = track index
+  const [captionOffset, setCaptionOffset] = useState(0); // seconds
   const [localCaptions, setLocalCaptions] = useState([]); // [{ label, srclang, url }]
   const [showCaptionMenu, setShowCaptionMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -91,6 +92,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
       return [];
     });
     setSelectedCaptionIdx(0);
+    setCaptionOffset(0);
     setPlaybackRate(1);
     setShowMoreMenu(false);
     setShowCaptionMenu(false);
@@ -176,22 +178,37 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     }
   }, [currentTrack, isPlaying, volume, playbackRate, videoElementRef]);
 
-  // Sync caption track visibility
+  // Sync caption track visibility & timing offset
   useEffect(() => {
     const vid = videoElementRef.current;
     if (!vid || !vid.textTracks) return;
     const syncTracks = () => {
       const tracks = vid.textTracks;
       for (let i = 0; i < tracks.length; i++) {
-        tracks[i].mode = selectedCaptionIdx === i ? 'showing' : 'hidden';
+        const track = tracks[i];
+        const isActive = selectedCaptionIdx === i;
+        if (track.cues) {
+          for (let j = 0; j < track.cues.length; j++) {
+            const cue = track.cues[j];
+            if (cue.__origStart === undefined) {
+              cue.__origStart = cue.startTime;
+              cue.__origEnd = cue.endTime;
+            }
+            cue.startTime = Math.max(0, cue.__origStart + captionOffset);
+            cue.endTime = Math.max(0.05, cue.__origEnd + captionOffset);
+          }
+        }
+        track.mode = isActive ? 'showing' : 'hidden';
       }
     };
     syncTracks();
+    const timer = setTimeout(syncTracks, 400);
     vid.textTracks.addEventListener?.('addtrack', syncTracks);
     return () => {
+      clearTimeout(timer);
       vid.textTracks?.removeEventListener?.('addtrack', syncTracks);
     };
-  }, [selectedCaptionIdx, availableCaptions.length, currentTrack?._id, videoElementRef]);
+  }, [selectedCaptionIdx, captionOffset, availableCaptions.length, currentTrack?._id, videoElementRef]);
 
   // Keyboard shortcuts when video modal is open
   useEffect(() => {
@@ -613,6 +630,40 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                       <Upload size={13} />
                       <span>Load .vtt / .srt file</span>
                     </button>
+
+                    {selectedCaptionIdx >= 0 && availableCaptions.length > 0 && (
+                      <div className="px-3 py-2 border-t border-white/10 mt-1">
+                        <div className="flex items-center justify-between text-[11px] text-white/65 mb-1.5">
+                          <span>Caption sync</span>
+                          <span className="tabular-nums text-white/90">
+                            {captionOffset > 0 ? `+${captionOffset.toFixed(1)}s` : `${captionOffset.toFixed(1)}s`}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setCaptionOffset((v) => Math.round((v - 0.5) * 10) / 10)}
+                            className="flex-1 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-[11px] font-medium cursor-pointer"
+                          >
+                            -0.5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCaptionOffset(0)}
+                            className="px-2 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-[11px] text-white/70 cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCaptionOffset((v) => Math.round((v + 0.5) * 10) / 10)}
+                            className="flex-1 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-[11px] font-medium cursor-pointer"
+                          >
+                            +0.5s
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
