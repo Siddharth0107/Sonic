@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, UploadCloud, Music, Film, Image as ImageIcon, Play } from 'lucide-react';
+import { X, UploadCloud, Music, Film, Image as ImageIcon, Play, Captions } from 'lucide-react';
 import { api } from '../api/client';
 
 function getMediaDuration(file) {
@@ -32,6 +32,7 @@ export default function UploadModal({
 }) {
   const [mediaFiles, setMediaFiles] = useState([]);
   const [coverFile, setCoverFile] = useState(null);
+  const [captionFile, setCaptionFile] = useState(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState('');
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
@@ -45,6 +46,7 @@ export default function UploadModal({
     if (editTrack) {
       setMediaFiles([]);
       setCoverFile(null);
+      setCaptionFile(null);
       setCoverPreviewUrl(editTrack.coverUrl || '');
       setTitle(editTrack.title || '');
       setArtist(editTrack.artist || '');
@@ -52,6 +54,7 @@ export default function UploadModal({
     } else {
       setMediaFiles([]);
       setCoverFile(null);
+      setCaptionFile(null);
       setCoverPreviewUrl('');
       setTitle('');
       setArtist('');
@@ -102,6 +105,7 @@ export default function UploadModal({
         fd.append('artist', artist.trim());
         fd.append('album', album.trim());
         if (coverFile) fd.append('cover', coverFile);
+        if (captionFile) fd.append('caption', captionFile);
         const { track } = await api.tracks.update(editTrack._id, fd);
         onUpdated?.(track);
         onClose();
@@ -136,6 +140,7 @@ export default function UploadModal({
         const fd = new FormData();
         fd.append('media', singleFile);
         if (coverFile) fd.append('cover', coverFile);
+        if (captionFile) fd.append('caption', captionFile);
         fd.append('title', title.trim() || singleFile.name.replace(/\.[^/.]+$/, ''));
         fd.append('artist', artist.trim());
         fd.append('album', album.trim());
@@ -294,6 +299,30 @@ export default function UploadModal({
                   </label>
                 </div>
               </div>
+
+              {isVideo && (
+                <div>
+                  <label className="block text-xs text-white/60 mb-1">
+                    Captions / Subtitles (optional .vtt or .srt)
+                  </label>
+                  <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-xs text-white/75 cursor-pointer hover:bg-white/12 truncate">
+                    <Captions size={14} className="shrink-0 text-white/70" />
+                    <span className="truncate">
+                      {captionFile
+                        ? captionFile.name
+                        : editTrack?.captionUrl
+                        ? 'Replace existing captions (.vtt / .srt)'
+                        : 'Select .vtt or .srt file'}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".vtt,.srt,text/vtt,application/x-subrip"
+                      className="hidden"
+                      onChange={(e) => setCaptionFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                </div>
+              )}
 
               {/* Live Now-Playing Card Preview */}
               {(singleFile || editTrack || coverPreviewUrl) && (

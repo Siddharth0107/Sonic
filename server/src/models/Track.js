@@ -61,6 +61,10 @@ const trackSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    captionUrl: {
+      type: String,
+      default: '',
+    },
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

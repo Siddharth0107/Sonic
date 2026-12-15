@@ -9,6 +9,8 @@ export function PlayerProvider({ children, user }) {
   const videoElementRef = useRef(null);
   const socketRef = useRef(null);
   const isRemoteSyncRef = useRef(false);
+  const pendingSeekRef = useRef(null); // { trackId, position }
+  const currentTrackIdRef = useRef(null);
 
   const [currentTrack, setCurrentTrack] = useState(null);
   const [queue, setQueue] = useState([]);
@@ -44,6 +46,24 @@ export function PlayerProvider({ children, user }) {
     return audioRef.current;
   }, [currentTrack]);
 
+  const applyPendingSeek = useCallback((el, trackId) => {
+    const pending = pendingSeekRef.current;
+    if (!el || !pending || !trackId || pending.trackId !== trackId) return false;
+    if (el.readyState >= 1) {
+      const target =
+        Number.isFinite(el.duration) && el.duration > 0
+          ? Math.min(pending.position, el.duration)
+          : pending.position;
+      if (Math.abs((el.currentTime || 0) - target) > 1.5) {
+        el.currentTime = target;
+        setCurrentTime(target);
+      }
+      pendingSeekRef.current = null;
+      return true;
+    }
+    return false;
+  }, []);
+
   const applyRoomState = useCallback((roomState) => {
     if (!roomState) return;
     setJamRoom(roomState);
@@ -52,13 +72,23 @@ export function PlayerProvider({ children, user }) {
     }
     if (roomState.syncPlayback && roomState.currentTrack) {
       isRemoteSyncRef.current = true;
-      let isSameTrack = false;
-      setCurrentTrack((prev) => {
-        isSameTrack = Boolean(prev && prev._id === roomState.currentTrack._id);
-        return isSameTrack ? prev : roomState.currentTrack;
-      });
+      const incomingId = roomState.currentTrack._id;
+      const isSameTrack = Boolean(currentTrackIdRef.current && currentTrackIdRef.current === incomingId);
+      currentTrackIdRef.current = incomingId;
+      setCurrentTrack((prev) => (prev && prev._id === incomingId ? prev : roomState.currentTrack));
+
       const shouldPlay = Boolean(roomState.isPlaying);
       setIsPlaying(shouldPlay);
+
+      const targetPos = Number(roomState.position) || 0;
+      const shouldSeek =
+        roomState.syncReason === 'playback' ||
+        roomState.syncReason === 'join' ||
+        !isSameTrack;
+
+      if (shouldSeek && targetPos > 0) {
+        pendingSeekRef.current = { trackId: incomingId, position: targetPos };
+      }
 
       setTimeout(() => {
         const el =
@@ -66,10 +96,12 @@ export function PlayerProvider({ children, user }) {
             ? videoElementRef.current
             : audioRef.current;
         if (el) {
-          const shouldSeek =
-            roomState.syncReason === 'playback' || !isSameTrack;
-          if (shouldSeek && Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
-            el.currentTime = roomState.position || 0;
+          if (shouldSeek && el.readyState >= 1) {
+            if (Math.abs((el.currentTime || 0) - targetPos) > 2) {
+              el.currentTime = targetPos;
+              setCurrentTime(targetPos);
+            }
+            pendingSeekRef.current = null;
           }
           if (shouldPlay && el.paused) {
             el.play().catch(() => {});
@@ -80,7 +112,7 @@ export function PlayerProvider({ children, user }) {
         setTimeout(() => {
           isRemoteSyncRef.current = false;
         }, 500);
-      }, 120);
+      }, 150);
     }
   }, []);
 
@@ -177,6 +209,7 @@ export function PlayerProvider({ children, user }) {
 
   // Auto-open VideoModal only when switching to a different video track
   useEffect(() => {
+    currentTrackIdRef.current = currentTrack?._id || null;
     if (currentTrack?.mediaType === 'video') {
       setShowVideoModal(true);
     } else {
@@ -322,7 +355,10 @@ export function PlayerProvider({ children, user }) {
   useEffect(() => {
     const audio = audioRef.current;
     const onTime = () => setCurrentTime(audio.currentTime || 0);
-    const onMeta = () => setDuration(audio.duration || 0);
+    const onMeta = () => {
+      setDuration(audio.duration || 0);
+      applyPendingSeek(audio, currentTrackIdRef.current);
+    };
     const onEnded = () => handleNext();
     const onPlay = () => setPlaybackError('');
     const onError = () => {
@@ -617,6 +653,8 @@ export function PlayerProvider({ children, user }) {
         playbackError,
         setPlaybackError,
         videoElementRef,
+        pendingSeekRef,
+        applyPendingSeek,
         playTrack,
         togglePlay,
         seekTo,

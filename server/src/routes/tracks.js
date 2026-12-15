@@ -34,12 +34,36 @@ const fileFilter = (_req, file, cb) => {
   const allowed =
     file.mimetype.startsWith('audio/') ||
     file.mimetype.startsWith('video/') ||
-    file.mimetype.startsWith('image/');
+    file.mimetype.startsWith('image/') ||
+    file.mimetype === 'text/vtt' ||
+    file.mimetype === 'application/x-subrip' ||
+    /\.(vtt|srt)$/i.test(file.originalname);
   if (allowed) {
     cb(null, true);
   } else {
-    cb(new Error('Unsupported file type. Upload audio, video, or cover image files.'));
+    cb(new Error('Unsupported file type. Upload audio, video, cover image, or caption (.vtt/.srt) files.'));
   }
+};
+
+const prepareCaptionFile = (captionFile) => {
+  if (!captionFile) return null;
+  if (/\.srt$/i.test(captionFile.originalname) || /\.srt$/i.test(captionFile.filename)) {
+    const raw = fs.readFileSync(captionFile.path, 'utf8');
+    const vttText =
+      'WEBVTT\n\n' +
+      raw
+        .replace(/\r\n/g, '\n')
+        .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+    const vttPath = captionFile.path.replace(/\.srt$/i, '.vtt');
+    fs.writeFileSync(vttPath, vttText, 'utf8');
+    if (vttPath !== captionFile.path && fs.existsSync(captionFile.path)) {
+      fs.unlinkSync(captionFile.path);
+    }
+    captionFile.path = vttPath;
+    captionFile.filename = captionFile.filename.replace(/\.srt$/i, '.vtt');
+  }
+  captionFile.mimetype = 'text/vtt';
+  return captionFile;
 };
 
 const upload = multer({
@@ -103,6 +127,7 @@ router.post(
   upload.fields([
     { name: 'media', maxCount: 1 },
     { name: 'cover', maxCount: 1 },
+    { name: 'caption', maxCount: 1 },
   ]),
   async (req, res) => {
     try {
@@ -112,6 +137,7 @@ router.post(
       }
 
       const coverFile = req.files?.cover?.[0];
+      const captionFile = prepareCaptionFile(req.files?.caption?.[0]);
       const fallbackTitle = path.basename(
         mediaFile.originalname,
         path.extname(mediaFile.originalname)
@@ -132,6 +158,7 @@ router.post(
       if (duplicate) {
         if (fs.existsSync(mediaFile.path)) fs.unlinkSync(mediaFile.path);
         if (coverFile && fs.existsSync(coverFile.path)) fs.unlinkSync(coverFile.path);
+        if (captionFile && fs.existsSync(captionFile.path)) fs.unlinkSync(captionFile.path);
         return res.status(409).json({
           error: `This exact track is already in the library as "${duplicate.title}".`,
         });
@@ -139,6 +166,7 @@ router.post(
 
       const savedMedia = await saveUploadedFile(mediaFile);
       const savedCover = coverFile ? await saveUploadedFile(coverFile) : null;
+      const savedCaption = captionFile ? await saveUploadedFile(captionFile) : null;
 
       const track = await Track.create({
         title: cleanTitle,
@@ -154,6 +182,7 @@ router.post(
         fileHash,
         mimeType: mediaFile.mimetype,
         coverUrl: savedCover ? savedCover.streamUrl : '',
+        captionUrl: savedCaption ? savedCaption.streamUrl : '',
         uploadedBy: req.user._id,
         isLocalUpload: true,
       });
@@ -170,7 +199,10 @@ router.post(
 router.patch(
   '/:id',
   requireAuth,
-  upload.fields([{ name: 'cover', maxCount: 1 }]),
+  upload.fields([
+    { name: 'cover', maxCount: 1 },
+    { name: 'caption', maxCount: 1 },
+  ]),
   async (req, res) => {
     try {
       const track = await Track.findById(req.params.id);
@@ -189,6 +221,12 @@ router.patch(
       if (coverFile) {
         const savedCover = await saveUploadedFile(coverFile);
         track.coverUrl = savedCover.streamUrl;
+      }
+
+      const captionFile = prepareCaptionFile(req.files?.caption?.[0]);
+      if (captionFile) {
+        const savedCaption = await saveUploadedFile(captionFile);
+        track.captionUrl = savedCaption.streamUrl;
       }
 
       await track.save();
