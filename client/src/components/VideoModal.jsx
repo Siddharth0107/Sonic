@@ -60,7 +60,6 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const [isHoveringControls, setIsHoveringControls] = useState(false);
   const [showJamChat, setShowJamChat] = useState(false);
   const [chatText, setChatText] = useState('');
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
@@ -177,32 +176,31 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // VLC-style auto-hide controls after 10s of inactivity while playing
+  // Auto-hide controls after 5s of inactivity while playing (irrespective of cursor position)
   const resetControlsTimer = () => {
     setShowControls(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    if (isPlaying && !isHoveringControls && !showCaptionMenu && !showMoreMenu && !showBrightnessMenu) {
+    if (isPlaying && !showCaptionMenu && !showMoreMenu && !showBrightnessMenu) {
       hideTimerRef.current = setTimeout(() => {
         setShowControls(false);
-      }, 10000);
+      }, 5000);
     }
   };
 
-  // Track fullscreen state
   useEffect(() => {
     if (!showVideoModal) return;
-    if (!isPlaying || isHoveringControls || showCaptionMenu || showMoreMenu || showBrightnessMenu) {
+    if (!isPlaying || showCaptionMenu || showMoreMenu || showBrightnessMenu) {
       setShowControls(true);
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       return;
     }
     hideTimerRef.current = setTimeout(() => {
       setShowControls(false);
-    }, 10000);
+    }, 5000);
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
-  }, [showVideoModal, isPlaying, isHoveringControls, showCaptionMenu, showMoreMenu, showBrightnessMenu]);
+  }, [showVideoModal, isPlaying, showCaptionMenu, showMoreMenu, showBrightnessMenu]);
 
   const serverCaptions =
     Array.isArray(currentTrack?.captions) && currentTrack.captions.length > 0
@@ -431,14 +429,6 @@ export default function VideoModal({ likedIds, onToggleLike }) {
         >
           {/* Top info bar overlay (auto-hides with bottom bar) */}
           <div
-            onMouseEnter={() => {
-              setIsHoveringControls(true);
-              setShowControls(true);
-            }}
-            onMouseLeave={() => {
-              setIsHoveringControls(false);
-              resetControlsTimer();
-            }}
             className={`absolute top-0 inset-x-0 z-20 px-4 sm:px-5 pt-3.5 pb-8 bg-gradient-to-b from-black/85 via-black/45 to-transparent flex items-center justify-between gap-2 transition-all duration-300 ${
               showControls
                 ? 'opacity-100 translate-y-0 pointer-events-auto'
@@ -508,10 +498,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             crossOrigin="anonymous"
             preload="metadata"
             playsInline
-            onClick={() => {
-              resetControlsTimer();
-              togglePlay();
-            }}
+            onClick={resetControlsTimer}
             onLoadedMetadata={(e) => {
               setDuration(e.currentTarget.duration || 0);
               applyPendingSeek(e.currentTarget, currentTrack._id);
@@ -552,7 +539,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                   : undefined,
             }}
             className={`w-full h-full object-contain ${
-              !showControls && isPlaying ? 'cursor-none' : 'cursor-pointer'
+              !showControls && isPlaying ? 'cursor-none' : ''
             }`}
           >
             {availableCaptions.map((cap, idx) => (
@@ -607,14 +594,6 @@ export default function VideoModal({ likedIds, onToggleLike }) {
 
           {/* VLC-style auto-hiding overlay controls bar */}
           <div
-            onMouseEnter={() => {
-              setIsHoveringControls(true);
-              setShowControls(true);
-            }}
-            onMouseLeave={() => {
-              setIsHoveringControls(false);
-              resetControlsTimer();
-            }}
             className={`absolute bottom-0 inset-x-0 px-4 sm:px-5 pt-8 pb-3 bg-gradient-to-t from-black/90 via-black/60 to-transparent space-y-2.5 transition-all duration-300 ${
               showControls
                 ? 'opacity-100 translate-y-0 pointer-events-auto'
