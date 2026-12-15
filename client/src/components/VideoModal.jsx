@@ -20,6 +20,7 @@ import {
   MessageSquare,
   Send,
   PanelRightClose,
+  Sun,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { mediaUrl } from '../api/client';
@@ -61,9 +62,13 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const [showJamChat, setShowJamChat] = useState(false);
   const [chatText, setChatText] = useState('');
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
+  const [brightnessBoost, setBrightnessBoost] = useState(1); // 1.0 = 100%, up to 2.5 = 250%
+  const [showBrightnessMenu, setShowBrightnessMenu] = useState(false);
+  const [activeCueLines, setActiveCueLines] = useState([]);
 
   const captionInputRef = useRef(null);
   const captionMenuRef = useRef(null);
+  const brightnessMenuRef = useRef(null);
   const playerContainerRef = useRef(null);
   const moreMenuRef = useRef(null);
   const hideTimerRef = useRef(null);
@@ -109,9 +114,8 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   }, [currentTrack?._id]);
 
   // Close menus when clicking outside
-  // Track fullscreen state
   useEffect(() => {
-    if (!showMoreMenu && !showCaptionMenu) return;
+    if (!showMoreMenu && !showCaptionMenu && !showBrightnessMenu) return;
     const onDown = (e) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
         setShowMoreMenu(false);
@@ -119,10 +123,13 @@ export default function VideoModal({ likedIds, onToggleLike }) {
       if (captionMenuRef.current && !captionMenuRef.current.contains(e.target)) {
         setShowCaptionMenu(false);
       }
+      if (brightnessMenuRef.current && !brightnessMenuRef.current.contains(e.target)) {
+        setShowBrightnessMenu(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [showMoreMenu, showCaptionMenu]);
+  }, [showMoreMenu, showCaptionMenu, showBrightnessMenu]);
 
   // Auto-scroll Jam Chat & track unread badge when collapsed
   useEffect(() => {
@@ -165,7 +172,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const resetControlsTimer = () => {
     setShowControls(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    if (isPlaying && !isHoveringControls && !showCaptionMenu && !showMoreMenu) {
+    if (isPlaying && !isHoveringControls && !showCaptionMenu && !showMoreMenu && !showBrightnessMenu) {
       hideTimerRef.current = setTimeout(() => {
         setShowControls(false);
       }, 10000);
@@ -175,7 +182,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   // Track fullscreen state
   useEffect(() => {
     if (!showVideoModal) return;
-    if (!isPlaying || isHoveringControls || showCaptionMenu || showMoreMenu) {
+    if (!isPlaying || isHoveringControls || showCaptionMenu || showMoreMenu || showBrightnessMenu) {
       setShowControls(true);
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       return;
@@ -186,7 +193,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
-  }, [showVideoModal, isPlaying, isHoveringControls, showCaptionMenu, showMoreMenu]);
+  }, [showVideoModal, isPlaying, isHoveringControls, showCaptionMenu, showMoreMenu, showBrightnessMenu]);
 
   const serverCaptions =
     Array.isArray(currentTrack?.captions) && currentTrack.captions.length > 0
@@ -219,11 +226,24 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     }
   }, [currentTrack, isPlaying, volume, playbackRate, videoElementRef]);
 
-  // Sync caption track visibility & timing offset
-  // Track fullscreen state
+  // Sync caption track cues (use 'hidden' mode + custom crisp overlay so there is zero line gap)
   useEffect(() => {
     const vid = videoElementRef.current;
     if (!vid || !vid.textTracks) return;
+
+    const readActiveCues = () => {
+      const tracks = vid.textTracks;
+      const activeTrack = selectedCaptionIdx >= 0 ? tracks[selectedCaptionIdx] : null;
+      if (!activeTrack || !activeTrack.activeCues) {
+        setActiveCueLines([]);
+        return;
+      }
+      const lines = Array.from(activeTrack.activeCues)
+        .map((c) => (c.text || '').replace(/<[^>]+>/g, '').trim())
+        .filter(Boolean);
+      setActiveCueLines(lines);
+    };
+
     const syncTracks = () => {
       const tracks = vid.textTracks;
       for (let i = 0; i < tracks.length; i++) {
@@ -240,9 +260,13 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             cue.endTime = Math.max(0.05, cue.__origEnd + captionOffset);
           }
         }
-        track.mode = isActive ? 'showing' : 'hidden';
+        // 'hidden' keeps cuechange events firing while letting our custom overlay render cleanly
+        track.mode = isActive ? 'hidden' : 'disabled';
+        track.oncuechange = isActive ? readActiveCues : null;
       }
+      readActiveCues();
     };
+
     syncTracks();
     const timer = setTimeout(syncTracks, 400);
     vid.textTracks.addEventListener?.('addtrack', syncTracks);
@@ -512,6 +536,12 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             }}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
             onEnded={handleNext}
+            style={{
+              filter:
+                brightnessBoost !== 1
+                  ? `brightness(${brightnessBoost}) contrast(1.06)`
+                  : undefined,
+            }}
             className={`w-full h-full object-contain ${
               !showControls && isPlaying ? 'cursor-none' : 'cursor-pointer'
             }`}
@@ -527,6 +557,28 @@ export default function VideoModal({ likedIds, onToggleLike }) {
               />
             ))}
           </video>
+
+          {/* Custom tight cinema subtitle overlay */}
+          {selectedCaptionIdx >= 0 && activeCueLines.length > 0 && (
+            <div
+              className={`pointer-events-none absolute inset-x-4 flex flex-col items-center text-center z-10 transition-all duration-200 ${
+                showControls ? 'bottom-20 sm:bottom-24' : 'bottom-4 sm:bottom-6'
+              }`}
+            >
+              {activeCueLines.map((line, i) => (
+                <p
+                  key={i}
+                  className="text-white text-xs sm:text-sm md:text-base font-medium leading-tight whitespace-pre-line max-w-2xl"
+                  style={{
+                    textShadow:
+                      '0 1px 4px rgba(0,0,0,0.98), 0 0 2px rgba(0,0,0,0.98), 1px 1px 2px rgba(0,0,0,0.95)',
+                  }}
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
 
           {autoplayBlocked && isPlaying && (
             <button
@@ -629,6 +681,66 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                 onChange={handleLoadLocalCaption}
                 className="hidden"
               />
+
+              {/* Software Brightness Booster */}
+              <div className="relative" ref={brightnessMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowBrightnessMenu((v) => !v)}
+                  className={`px-2.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                    brightnessBoost > 1
+                      ? 'bg-[#FFD60A]/25 text-[#FFD60A] border border-[#FFD60A]/40'
+                      : 'bg-white/10 text-white/80 hover:bg-white/20'
+                  }`}
+                  title="Brightness Booster"
+                >
+                  <Sun size={14} />
+                  <span className="hidden sm:inline">
+                    {Math.round(brightnessBoost * 100)}%
+                  </span>
+                </button>
+
+                {showBrightnessMenu && (
+                  <div className="absolute right-0 bottom-11 w-56 rounded-2xl bg-[#1c1c1e] border border-white/15 shadow-2xl p-3 z-50 text-xs text-white space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-white/85 flex items-center gap-1.5">
+                        <Sun size={13} className="text-[#FFD60A]" />
+                        Brightness Boost
+                      </span>
+                      <span className="tabular-nums text-[#FFD60A] font-semibold">
+                        {Math.round(brightnessBoost * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={2.5}
+                      step={0.1}
+                      value={brightnessBoost}
+                      onChange={(e) => setBrightnessBoost(Number(e.target.value))}
+                      style={{ '--progress': `${((brightnessBoost - 1) / 1.5) * 100}%` }}
+                      className="sonic-range w-full"
+                      aria-label="Brightness boost"
+                    />
+                    <div className="flex items-center justify-between gap-1">
+                      {[1, 1.4, 1.8, 2.2].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setBrightnessBoost(val)}
+                          className={`flex-1 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                            Math.abs(brightnessBoost - val) < 0.05
+                              ? 'bg-[#FFD60A] text-black'
+                              : 'bg-white/8 text-white/75 hover:bg-white/15'
+                          }`}
+                        >
+                          {Math.round(val * 100)}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Captions (CC) selector menu */}
               <div className="relative" ref={captionMenuRef}>
