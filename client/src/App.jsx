@@ -551,12 +551,12 @@ function MainApp({ user, setUser }) {
               </div>
             </section>
 
-            {/* Music Videos Grid */}
+            {/* Videos Grid */}
             <section>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-xl font-bold tracking-tight flex items-center gap-2">
                   <Film size={20} className="text-[#FA243C]" />
-                  Music Videos
+                  Videos
                 </h3>
                 <button
                   onClick={() => setActiveView('videos')}
@@ -764,7 +764,7 @@ function MainApp({ user, setUser }) {
           <div className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-2xl font-bold tracking-tight">Music Videos</h2>
+                <h2 className="text-2xl font-bold tracking-tight">Videos</h2>
                 <p className="text-xs text-white/55 mt-0.5">
                   Watch uploaded or featured videos and heart your favorites
                 </p>

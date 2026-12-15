@@ -144,7 +144,7 @@ router.post(
         title: cleanTitle,
         artist: (req.body.artist !== undefined ? req.body.artist : '').trim(),
         album: (req.body.album !== undefined ? req.body.album : '').trim(),
-        genre: (req.body.genre || (isVideo ? 'Music Video' : 'Local')).trim(),
+        genre: (req.body.genre || (isVideo ? 'Video' : 'Music')).trim(),
         mediaType,
         duration: Number(req.body.duration) || 0,
         fileUrl: savedMedia.streamUrl,

@@ -31,7 +31,7 @@ export default function Sidebar({
   const navItems = [
     { id: 'home', label: 'Listen Now', icon: Home },
     { id: 'search', label: 'Browse', icon: Search },
-    { id: 'videos', label: 'Music Videos', icon: Film },
+    { id: 'videos', label: 'Videos', icon: Film },
     { id: 'playlists', label: 'Playlists', icon: ListMusic },
     { id: 'jam', label: jamRoom ? `Jam • ${jamRoom.code}` : 'Live Jam', icon: Radio, badge: Boolean(jamRoom) },
   ];
