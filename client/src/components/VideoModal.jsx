@@ -25,6 +25,7 @@ import {
 import { usePlayer } from '../context/PlayerContext';
 import { mediaUrl } from '../api/client';
 import EmojiPickerButton from './EmojiPicker';
+import { getQuickRepliesForUser } from '../utils/quickReplies';
 
 function formatVideoTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -77,6 +78,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const lastMsgCountRef = useRef(0);
 
   const {
+    user,
     currentTrack,
     showVideoModal,
     setShowVideoModal,
@@ -969,6 +971,21 @@ export default function VideoModal({ likedIds, onToggleLike }) {
               )}
               <div ref={chatEndRef} />
             </div>
+
+            {getQuickRepliesForUser(user).length > 0 && (
+              <div className="px-2.5 py-1.5 border-t border-white/10 bg-black/20 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                {getQuickRepliesForUser(user).map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    onClick={() => sendJamChat(reply)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-[#0A84FF]/30 border border-white/10 text-[11px] text-white/90 whitespace-nowrap transition cursor-pointer shrink-0"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <form
               onSubmit={handleSendJamChat}

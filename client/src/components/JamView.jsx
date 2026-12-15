@@ -16,6 +16,7 @@ import { usePlayer } from '../context/PlayerContext';
 import { shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
 import EmojiPickerButton from './EmojiPicker';
+import { getQuickRepliesForUser } from '../utils/quickReplies';
 
 export default function JamView({ allTracks, user, onNotify }) {
   const {
@@ -334,6 +335,21 @@ export default function JamView({ allTracks, user, onNotify }) {
               )
             )}
           </div>
+
+          {getQuickRepliesForUser(user).length > 0 && (
+            <div className="py-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {getQuickRepliesForUser(user).map((reply) => (
+                <button
+                  key={reply}
+                  type="button"
+                  onClick={() => sendJamChat(reply)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-[#0A84FF]/30 border border-white/10 text-[11px] text-white/90 whitespace-nowrap transition cursor-pointer shrink-0"
+                >
+                  {reply}
+                </button>
+              ))}
+            </div>
+          )}
 
           <form onSubmit={handleChat} className="pt-2 border-t border-white/10 flex items-center gap-2">
             <EmojiPickerButton

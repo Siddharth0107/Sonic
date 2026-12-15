@@ -654,6 +654,7 @@ export function PlayerProvider({ children, user }) {
   return (
     <PlayerContext.Provider
       value={{
+        user,
         currentTrack,
         queue,
         setQueue,
