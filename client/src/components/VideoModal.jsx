@@ -307,6 +307,8 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   return (
     <div
       onClick={() => setShowVideoModal(false)}
+      onMouseMove={resetControlsTimer}
+      onTouchStart={resetControlsTimer}
       className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-4 transition-opacity duration-200 ${
         showVideoModal ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none -z-10'
       }`}
@@ -314,62 +316,78 @@ export default function VideoModal({ likedIds, onToggleLike }) {
       <div
         ref={playerContainerRef}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-4xl apple-glass-elevated overflow-hidden flex flex-col ${
+        onMouseMove={resetControlsTimer}
+        onTouchStart={resetControlsTimer}
+        onMouseLeave={() => {
+          if (isPlaying && !showCaptionMenu && !showMoreMenu) {
+            setShowControls(false);
+          }
+        }}
+        className={`w-full max-w-4xl apple-glass-elevated overflow-hidden flex flex-col relative ${
           isFullscreen ? 'rounded-none max-w-none h-full bg-black' : 'rounded-3xl'
-        }`}
+        } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
       >
-        <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-semibold text-white truncate">
-              {currentTrack.title}
-            </h3>
-            <p className="text-xs text-white/55 truncate">{currentTrack.artist || 'Single'}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => onToggleLike(currentTrack._id)}
-              className="p-2 rounded-full bg-white/8 hover:bg-white/15 transition cursor-pointer"
-              title={isLiked ? 'Unlike Video' : 'Like Video'}
-            >
-              <Heart
-                size={18}
-                className={isLiked ? 'fill-[#FA243C] text-[#FA243C]' : 'text-white/75'}
-              />
-            </button>
-            {jamRoom && (
-              <button
-                onClick={() => addToQueue(currentTrack)}
-                className="px-3 py-1.5 rounded-full bg-[#30D158]/20 text-[#30D158] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-              >
-                <Radio size={14} />
-                <span className="hidden sm:inline">In Jam</span>
-              </button>
-            )}
-            <button
-              onClick={() => {
-                if (document.fullscreenElement) document.exitFullscreen?.();
-                setShowVideoModal(false);
-              }}
-              className="p-2 rounded-full bg-white/8 hover:bg-white/15 text-white/80 hover:text-white transition cursor-pointer"
-              title="Minimize (keep playing in background)"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
         <div
-          onMouseMove={resetControlsTimer}
-          onTouchStart={resetControlsTimer}
-          onMouseLeave={() => {
-            if (isPlaying && !showCaptionMenu && !showMoreMenu) {
-              setShowControls(false);
-            }
-          }}
           className={`bg-black w-full relative overflow-hidden ${
             isFullscreen ? 'flex-1 min-h-0' : 'aspect-video'
           } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
         >
+          {/* Top info bar overlay (auto-hides with bottom bar) */}
+          <div
+            onMouseEnter={() => {
+              setIsHoveringControls(true);
+              setShowControls(true);
+            }}
+            onMouseLeave={() => {
+              setIsHoveringControls(false);
+              resetControlsTimer();
+            }}
+            className={`absolute top-0 inset-x-0 z-20 px-4 sm:px-5 pt-3.5 pb-8 bg-gradient-to-b from-black/85 via-black/45 to-transparent flex items-center justify-between gap-2 transition-all duration-300 ${
+              showControls
+                ? 'opacity-100 translate-y-0 pointer-events-auto'
+                : 'opacity-0 -translate-y-2 pointer-events-none'
+            }`}
+          >
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-semibold text-white truncate drop-shadow">
+                {currentTrack.title}
+              </h3>
+              <p className="text-xs text-white/65 truncate drop-shadow">
+                {currentTrack.artist || 'Single'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => onToggleLike(currentTrack._id)}
+                className="p-2 rounded-full bg-black/40 hover:bg-white/20 transition cursor-pointer"
+                title={isLiked ? 'Unlike Video' : 'Like Video'}
+              >
+                <Heart
+                  size={18}
+                  className={isLiked ? 'fill-[#FA243C] text-[#FA243C]' : 'text-white/85'}
+                />
+              </button>
+              {jamRoom && (
+                <button
+                  onClick={() => addToQueue(currentTrack)}
+                  className="px-3 py-1.5 rounded-full bg-[#30D158]/25 text-[#30D158] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Radio size={14} />
+                  <span className="hidden sm:inline">In Jam</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  if (document.fullscreenElement) document.exitFullscreen?.();
+                  setShowVideoModal(false);
+                }}
+                className="p-2 rounded-full bg-black/40 hover:bg-white/20 text-white/85 hover:text-white transition cursor-pointer"
+                title="Minimize (keep playing in background)"
+              >
+                <X size={18} />
+              </button>
+            </div>
+          </div>
           <video
             ref={videoElementRef}
             src={mediaUrl(currentTrack.fileUrl)}
