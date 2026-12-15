@@ -10,6 +10,13 @@ import {
   Captions,
   Upload,
   Maximize,
+  Minimize,
+  Volume2,
+  VolumeX,
+  MoreVertical,
+  Download,
+  Gauge,
+  PictureInPicture2,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { mediaUrl } from '../api/client';
@@ -35,13 +42,21 @@ function srtToVtt(srtText) {
   );
 }
 
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
 export default function VideoModal({ likedIds, onToggleLike }) {
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [localCaptionUrl, setLocalCaptionUrl] = useState('');
   const [localCaptionName, setLocalCaptionName] = useState('');
   const [hasTextTracks, setHasTextTracks] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
   const captionInputRef = useRef(null);
+  const playerContainerRef = useRef(null);
+  const moreMenuRef = useRef(null);
 
   const {
     currentTrack,
@@ -60,6 +75,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     seekTo,
     handleNext,
     volume,
+    setVolume,
     addToQueue,
     jamRoom,
     syncJamPlayback,
@@ -72,16 +88,40 @@ export default function VideoModal({ likedIds, onToggleLike }) {
       return '';
     });
     setLocalCaptionName('');
+    setPlaybackRate(1);
+    setShowMoreMenu(false);
   }, [currentTrack?._id]);
+
+  // Close 3-dot menu when clicking outside
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const onDown = (e) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
+        setShowMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [showMoreMenu]);
+
+  // Track fullscreen state
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const activeCaptionSrc =
     localCaptionUrl || (currentTrack?.captionUrl ? mediaUrl(currentTrack.captionUrl) : '');
 
-  // Sync play/pause & volume
+  // Sync play/pause, volume & playbackRate
   useEffect(() => {
     const vid = videoElementRef.current;
     if (!vid || !currentTrack || currentTrack.mediaType !== 'video') return;
     vid.volume = volume;
+    vid.playbackRate = playbackRate;
     if (isPlaying && vid.paused) {
       vid
         .play()
@@ -91,7 +131,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
       vid.pause();
       setAutoplayBlocked(false);
     }
-  }, [currentTrack, isPlaying, volume, videoElementRef]);
+  }, [currentTrack, isPlaying, volume, playbackRate, videoElementRef]);
 
   // Sync caption track visibility
   useEffect(() => {
@@ -170,10 +210,54 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   };
 
   const handleFullscreen = () => {
+    const container = playerContainerRef.current;
+    const vid = videoElementRef.current;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    if (container?.requestFullscreen) {
+      container.requestFullscreen().catch(() => {
+        vid?.webkitEnterFullscreen?.();
+      });
+    } else if (vid?.webkitEnterFullscreen) {
+      vid.webkitEnterFullscreen();
+    }
+  };
+
+  const handlePictureInPicture = async () => {
     const vid = videoElementRef.current;
     if (!vid) return;
-    if (vid.requestFullscreen) vid.requestFullscreen();
-    else if (vid.webkitEnterFullscreen) vid.webkitEnterFullscreen();
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled && vid.requestPictureInPicture) {
+        await vid.requestPictureInPicture();
+      }
+    } catch {
+      // Ignore if PiP is blocked/unsupported
+    }
+    setShowMoreMenu(false);
+  };
+
+  const handleDownload = () => {
+    const url = mediaUrl(currentTrack.fileUrl);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${currentTrack.title || 'video'}.mp4`;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setShowMoreMenu(false);
+  };
+
+  const handleSpeedChange = (speed) => {
+    setPlaybackRate(speed);
+    if (videoElementRef.current) {
+      videoElementRef.current.playbackRate = speed;
+    }
   };
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -186,10 +270,13 @@ export default function VideoModal({ likedIds, onToggleLike }) {
       }`}
     >
       <div
+        ref={playerContainerRef}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl apple-glass-elevated rounded-3xl overflow-hidden"
+        className={`w-full max-w-4xl apple-glass-elevated overflow-hidden flex flex-col ${
+          isFullscreen ? 'rounded-none max-w-none h-full bg-black' : 'rounded-3xl'
+        }`}
       >
-        <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-semibold text-white truncate">
               {currentTrack.title}
@@ -217,7 +304,10 @@ export default function VideoModal({ likedIds, onToggleLike }) {
               </button>
             )}
             <button
-              onClick={() => setShowVideoModal(false)}
+              onClick={() => {
+                if (document.fullscreenElement) document.exitFullscreen?.();
+                setShowVideoModal(false);
+              }}
               className="p-2 rounded-full bg-white/8 hover:bg-white/15 text-white/80 hover:text-white transition cursor-pointer"
               title="Minimize (keep playing in background)"
             >
@@ -226,14 +316,18 @@ export default function VideoModal({ likedIds, onToggleLike }) {
           </div>
         </div>
 
-        <div className="bg-black aspect-video w-full relative">
+        <div
+          className={`bg-black w-full relative ${
+            isFullscreen ? 'flex-1 min-h-0' : 'aspect-video'
+          }`}
+        >
           <video
             ref={videoElementRef}
             src={mediaUrl(currentTrack.fileUrl)}
             crossOrigin="anonymous"
-            controls
             preload="metadata"
             playsInline
+            onClick={togglePlay}
             onLoadedMetadata={(e) => {
               setDuration(e.currentTarget.duration || 0);
               applyPendingSeek(e.currentTarget, currentTrack._id);
@@ -267,7 +361,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             }}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
             onEnded={handleNext}
-            className="w-full h-full object-contain"
+            className="w-full h-full object-contain cursor-pointer"
           >
             {activeCaptionSrc && (
               <track
@@ -298,8 +392,8 @@ export default function VideoModal({ likedIds, onToggleLike }) {
           )}
         </div>
 
-        {/* Custom reliable controls bar (-10s, Play/Pause, +10s, Seekbar, Captions, Fullscreen) */}
-        <div className="px-4 sm:px-5 py-3 border-t border-white/10 bg-black/40 space-y-2.5">
+        {/* Custom Controls Bar (replaces default browser controls) */}
+        <div className="px-4 sm:px-5 py-3 border-t border-white/10 bg-black/60 space-y-2.5 shrink-0">
           <div className="flex items-center gap-2.5">
             <span className="text-[11px] tabular-nums text-white/65 min-w-[44px]">
               {formatVideoTime(currentTime)}
@@ -350,6 +444,15 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                 10s
                 <RotateCw size={14} />
               </button>
+
+              <button
+                type="button"
+                onClick={() => setVolume(volume > 0 ? 0 : 0.85)}
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition cursor-pointer hidden sm:flex"
+                title={volume > 0 ? 'Mute' : 'Unmute'}
+              >
+                {volume > 0 ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              </button>
             </div>
 
             <div className="flex items-center gap-2">
@@ -393,10 +496,67 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                 type="button"
                 onClick={handleFullscreen}
                 className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition cursor-pointer"
-                title="Fullscreen"
+                title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               >
-                <Maximize size={15} />
+                {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
               </button>
+
+              {/* 3-dot Menu: Download, Playback speed, Picture in picture */}
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreMenu((v) => !v)}
+                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition cursor-pointer"
+                  title="More options"
+                >
+                  <MoreVertical size={15} />
+                </button>
+
+                {showMoreMenu && (
+                  <div className="absolute right-0 bottom-11 w-56 rounded-2xl bg-[#1c1c1e] border border-white/15 shadow-2xl p-1.5 z-50 text-xs text-white">
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2.5 text-left transition cursor-pointer"
+                    >
+                      <Download size={14} className="text-white/75" />
+                      <span>Download</span>
+                    </button>
+
+                    <div className="px-3 py-2 border-t border-white/10 mt-1">
+                      <div className="flex items-center gap-2 text-white/75 mb-1.5">
+                        <Gauge size={14} />
+                        <span>Playback speed ({playbackRate}x)</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {SPEED_OPTIONS.map((spd) => (
+                          <button
+                            key={spd}
+                            type="button"
+                            onClick={() => handleSpeedChange(spd)}
+                            className={`py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                              playbackRate === spd
+                                ? 'bg-[#FA243C] text-white'
+                                : 'bg-white/8 text-white/75 hover:bg-white/15'
+                            }`}
+                          >
+                            {spd}x
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handlePictureInPicture}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2.5 text-left border-t border-white/10 mt-1 transition cursor-pointer"
+                    >
+                      <PictureInPicture2 size={14} className="text-white/75" />
+                      <span>Picture in picture</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
