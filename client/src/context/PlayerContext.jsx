@@ -331,6 +331,19 @@ export function PlayerProvider({ children, user }) {
     }
   }, [currentTrack, isPlaying, jamRoom, currentTime, getActiveMediaEl]);
 
+  const syncJamPlayback = useCallback(
+    ({ isPlaying: nextPlaying, position }) => {
+      if (jamRoom && socketRef.current && !isRemoteSyncRef.current) {
+        socketRef.current.emit('jam:sync_playback', {
+          code: jamRoom.code,
+          ...(nextPlaying !== undefined ? { isPlaying: nextPlaying } : {}),
+          ...(position !== undefined ? { position } : {}),
+        });
+      }
+    },
+    [jamRoom]
+  );
+
   const seekTo = useCallback(
     (time) => {
       const el = getActiveMediaEl();
@@ -548,6 +561,7 @@ export function PlayerProvider({ children, user }) {
         playTrack,
         togglePlay,
         seekTo,
+        syncJamPlayback,
         handleNext,
         handlePrev,
         addToQueue,

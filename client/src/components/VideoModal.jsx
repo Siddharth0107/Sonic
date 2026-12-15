@@ -17,6 +17,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     volume,
     addToQueue,
     jamRoom,
+    syncJamPlayback,
   } = usePlayer();
 
   useEffect(() => {
@@ -86,8 +87,17 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             controls
             autoPlay
             playsInline
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
+            onPlay={(e) => {
+              setIsPlaying(true);
+              syncJamPlayback({ isPlaying: true, position: e.currentTarget.currentTime || 0 });
+            }}
+            onPause={(e) => {
+              setIsPlaying(false);
+              syncJamPlayback({ isPlaying: false, position: e.currentTarget.currentTime || 0 });
+            }}
+            onSeeked={(e) => {
+              syncJamPlayback({ position: e.currentTarget.currentTime || 0 });
+            }}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
             onEnded={handleNext}
