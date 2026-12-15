@@ -90,6 +90,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             ref={videoElementRef}
             src={mediaUrl(currentTrack.fileUrl)}
             controls
+            preload="metadata"
             playsInline
             onPlay={(e) => {
               setIsPlaying(true);

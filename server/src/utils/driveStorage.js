@@ -2,6 +2,8 @@ import { google } from 'googleapis';
 import fs from 'fs';
 
 const folderCache = new Map();
+const metaCache = new Map();
+const MAX_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB chunks for smooth 4G streaming
 
 function getDriveTokens() {
   const multi = (process.env.GOOGLE_DRIVE_REFRESH_TOKENS || '')
@@ -162,19 +164,28 @@ export async function streamFromDrive(rawId, req, res) {
   try {
     const { index, fileId } = parseCompositeId(rawId);
     const drive = getDriveClientByIndex(index);
-    const meta = await drive.files.get({
-      fileId,
-      fields: 'size, mimeType',
-    });
 
-    const fileSize = Number(meta.data.size || 0);
-    const contentType = meta.data.mimeType || 'application/octet-stream';
+    let metaInfo = metaCache.get(rawId);
+    if (!metaInfo) {
+      const meta = await drive.files.get({
+        fileId,
+        fields: 'size, mimeType',
+      });
+      metaInfo = {
+        fileSize: Number(meta.data.size || 0),
+        contentType: meta.data.mimeType || 'application/octet-stream',
+      };
+      metaCache.set(rawId, metaInfo);
+    }
+
+    const { fileSize, contentType } = metaInfo;
     const range = req.headers.range;
 
     if (range && fileSize > 0) {
       const parts = range.replace(/bytes=/, '').split('-');
       const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const requestedEnd = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const end = Math.min(requestedEnd, start + MAX_CHUNK_BYTES - 1, fileSize - 1);
       const chunkSize = end - start + 1;
 
       const driveRes = await drive.files.get(
@@ -189,6 +200,23 @@ export async function streamFromDrive(rawId, req, res) {
         'Content-Range': `bytes ${start}-${end}/${fileSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': chunkSize,
+        'Content-Type': contentType,
+      });
+      driveRes.data.pipe(res);
+    } else if (fileSize > MAX_CHUNK_BYTES) {
+      // Cap initial non-range request to first 4 MB chunk as well
+      const end = MAX_CHUNK_BYTES - 1;
+      const driveRes = await drive.files.get(
+        { fileId, alt: 'media' },
+        {
+          responseType: 'stream',
+          headers: { Range: `bytes=0-${end}` },
+        }
+      );
+      res.writeHead(206, {
+        'Content-Range': `bytes 0-${end}/${fileSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': MAX_CHUNK_BYTES,
         'Content-Type': contentType,
       });
       driveRes.data.pipe(res);

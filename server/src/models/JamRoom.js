@@ -38,6 +38,10 @@ const jamRoomSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    playbackUpdatedAt: {
+      type: Date,
+      default: Date.now,
+    },
     queue: {
       type: [mongoose.Schema.Types.Mixed],
       default: [],

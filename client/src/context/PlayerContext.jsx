@@ -52,9 +52,10 @@ export function PlayerProvider({ children, user }) {
     }
     if (roomState.syncPlayback && roomState.currentTrack) {
       isRemoteSyncRef.current = true;
+      let isSameTrack = false;
       setCurrentTrack((prev) => {
-        const same = prev && prev._id === roomState.currentTrack._id;
-        return same ? prev : roomState.currentTrack;
+        isSameTrack = Boolean(prev && prev._id === roomState.currentTrack._id);
+        return isSameTrack ? prev : roomState.currentTrack;
       });
       const shouldPlay = Boolean(roomState.isPlaying);
       setIsPlaying(shouldPlay);
@@ -65,7 +66,9 @@ export function PlayerProvider({ children, user }) {
             ? videoElementRef.current
             : audioRef.current;
         if (el) {
-          if (Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
+          const shouldSeek =
+            roomState.syncReason === 'playback' || !isSameTrack;
+          if (shouldSeek && Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
             el.currentTime = roomState.position || 0;
           }
           if (shouldPlay && el.paused) {

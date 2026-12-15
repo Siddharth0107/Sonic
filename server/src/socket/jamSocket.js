@@ -12,12 +12,16 @@ const generateRoomCode = () => {
   return code;
 };
 
-const serializeRoom = (doc, syncPlayback = false) => {
+const serializeRoom = (doc, syncPlayback = false, syncReason = 'state') => {
   const participantsMap = roomParticipants.get(doc.code);
   let livePosition = doc.position || 0;
-  if (syncPlayback && doc.isPlaying && doc.updatedAt) {
-    const elapsedSec = Math.max(0, (Date.now() - new Date(doc.updatedAt).getTime()) / 1000);
+  const refTime = doc.playbackUpdatedAt || doc.updatedAt;
+  if (syncPlayback && doc.isPlaying && refTime) {
+    const elapsedSec = Math.max(0, (Date.now() - new Date(refTime).getTime()) / 1000);
     livePosition = livePosition + elapsedSec;
+    if (doc.currentTrack?.duration > 0) {
+      livePosition = Math.min(livePosition, doc.currentTrack.duration);
+    }
   }
 
   // Deduplicate participants by userId so same account on multiple tabs/devices counts as 1 listener
@@ -47,6 +51,7 @@ const serializeRoom = (doc, syncPlayback = false) => {
     messages: (doc.messages || []).slice(-40),
     isActive: doc.isActive,
     syncPlayback,
+    syncReason,
   };
 };
 
@@ -152,9 +157,9 @@ export function setupJamSocket(io) {
         }
         await roomDoc.save();
 
-        const state = serializeRoom(roomDoc, true);
+        const state = serializeRoom(roomDoc, true, 'join');
         if (typeof callback === 'function') callback({ ok: true, room: state });
-        io.to(normalized).emit('jam:state', serializeRoom(roomDoc, false));
+        io.to(normalized).emit('jam:state', serializeRoom(roomDoc, false, 'state'));
       } catch (err) {
         console.error('jam:join error:', err);
         if (typeof callback === 'function') callback({ ok: false, error: 'Failed to join Jam' });
@@ -166,7 +171,7 @@ export function setupJamSocket(io) {
         const normalized = (code || currentRoomCode || '').toUpperCase();
         if (!normalized) return;
 
-        const update = {};
+        const update = { playbackUpdatedAt: new Date() };
         if (currentTrack !== undefined) update.currentTrack = currentTrack;
         if (isPlaying !== undefined) update.isPlaying = isPlaying;
         if (position !== undefined) update.position = position;
@@ -178,7 +183,7 @@ export function setupJamSocket(io) {
         );
         if (!roomDoc) return;
 
-        io.to(normalized).emit('jam:state', serializeRoom(roomDoc, true));
+        io.to(normalized).emit('jam:state', serializeRoom(roomDoc, true, 'playback'));
       } catch (err) {
         console.error('jam:sync_playback error:', err);
       }
