@@ -22,6 +22,10 @@ const jamRoomSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    participantIds: {
+      type: [String],
+      default: [],
+    },
     currentTrack: {
       type: mongoose.Schema.Types.Mixed,
       default: null,

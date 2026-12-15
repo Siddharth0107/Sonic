@@ -61,6 +61,7 @@ export function setupJamSocket(io) {
           name: (name || `${participant.displayName}'s Jam`).trim(),
           hostId: String(participant.userId),
           hostName: participant.displayName,
+          participantIds: [String(participant.userId)],
           currentTrack: initialTrack || null,
           isPlaying: Boolean(initialTrack),
           position: 0,
@@ -132,8 +133,11 @@ export function setupJamSocket(io) {
           if (roomDoc.messages.length > 80) {
             roomDoc.messages = roomDoc.messages.slice(-80);
           }
-          await roomDoc.save();
         }
+        if (user?.id && !roomDoc.participantIds.includes(String(user.id))) {
+          roomDoc.participantIds.push(String(user.id));
+        }
+        await roomDoc.save();
 
         const state = serializeRoom(roomDoc, true);
         if (typeof callback === 'function') callback({ ok: true, room: state });
@@ -304,7 +308,38 @@ export function setupJamSocket(io) {
       }
     });
 
-    socket.on('jam:leave', detachSocket);
+    socket.on('jam:find_active', async ({ userId }, callback) => {
+      try {
+        if (!userId) {
+          if (typeof callback === 'function') callback({ ok: false });
+          return;
+        }
+        const uid = String(userId);
+        const roomDoc = await JamRoom.findOne({
+          isActive: true,
+          $or: [{ hostId: uid }, { participantIds: uid }],
+        }).sort({ updatedAt: -1 });
+
+        if (!roomDoc) {
+          if (typeof callback === 'function') callback({ ok: false });
+          return;
+        }
+        if (typeof callback === 'function') callback({ ok: true, code: roomDoc.code });
+      } catch (err) {
+        console.error('jam:find_active error:', err);
+        if (typeof callback === 'function') callback({ ok: false });
+      }
+    });
+
+    socket.on('jam:leave', async ({ userId } = {}) => {
+      if (currentRoomCode && userId) {
+        await JamRoom.updateOne(
+          { code: currentRoomCode },
+          { $pull: { participantIds: String(userId) } }
+        ).catch(() => {});
+      }
+      await detachSocket();
+    });
     socket.on('disconnect', detachSocket);
   });
 }
