@@ -15,6 +15,7 @@ import {
 import { usePlayer } from '../context/PlayerContext';
 import { shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
+import EmojiPickerButton from './EmojiPicker';
 
 export default function JamView({ allTracks, user, onNotify }) {
   const {
@@ -334,7 +335,11 @@ export default function JamView({ allTracks, user, onNotify }) {
             )}
           </div>
 
-          <form onSubmit={handleChat} className="pt-2 border-t border-white/10 flex gap-2">
+          <form onSubmit={handleChat} className="pt-2 border-t border-white/10 flex items-center gap-2">
+            <EmojiPickerButton
+              align="left"
+              onSelect={(emoji) => setChatText((prev) => `${prev}${emoji}`)}
+            />
             <input
               type="text"
               value={chatText}

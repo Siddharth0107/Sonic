@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { mediaUrl } from '../api/client';
+import EmojiPickerButton from './EmojiPicker';
 
 function formatVideoTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -961,8 +962,12 @@ export default function VideoModal({ likedIds, onToggleLike }) {
 
             <form
               onSubmit={handleSendJamChat}
-              className="p-2.5 border-t border-white/10 flex items-center gap-2 bg-black/30"
+              className="p-2.5 border-t border-white/10 flex items-center gap-1.5 bg-black/30"
             >
+              <EmojiPickerButton
+                align="left"
+                onSelect={(emoji) => setChatText((prev) => `${prev}${emoji}`)}
+              />
               <input
                 type="text"
                 value={chatText}
