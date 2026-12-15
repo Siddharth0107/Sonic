@@ -49,6 +49,10 @@ export const api = {
       }),
     config: () => request('/auth/config'),
     me: () => request('/auth/me'),
+    updateProfile: (payload) =>
+      request('/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
+    updatePassword: (payload) =>
+      request('/auth/password', { method: 'PATCH', body: JSON.stringify(payload) }),
   },
   tracks: {
     list: (params = {}) => {

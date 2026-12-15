@@ -154,14 +154,16 @@ export default function JamView({ allTracks, onNotify }) {
           </button>
 
           <button
-            onClick={() =>
+            onClick={() => {
+              const link = `${window.location.origin}/?jam=${jamRoom.code}`;
               shareLink({
                 title: `Join "${jamRoom.name}" on Sonic`,
-                text: `Join my Live Jam on Sonic!`,
-                url: `${window.location.origin}/?jam=${jamRoom.code}`,
+                text: `Join my Live Jam "${jamRoom.name}" on Sonic!\nJam Code: ${jamRoom.code}`,
+                url: link,
+                copyText: `Join my Live Jam "${jamRoom.name}" on Sonic!\nJam Code: ${jamRoom.code}\nLink: ${link}`,
                 onCopied: onNotify,
-              })
-            }
+              });
+            }}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#0A84FF] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             title="Share Jam Invite Link"
           >

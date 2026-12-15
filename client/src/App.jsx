@@ -30,6 +30,7 @@ import PlaylistModal from './components/PlaylistModal';
 import ConfirmModal from './components/ConfirmModal';
 import CoverArt from './components/CoverArt';
 import NowPlayingModal from './components/NowPlayingModal';
+import ProfileModal from './components/ProfileModal';
 
 function MainApp({ user, setUser }) {
   const {
@@ -90,6 +91,7 @@ function MainApp({ user, setUser }) {
   const [showUpload, setShowUpload] = useState(false);
   const [editingTrack, setEditingTrack] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [playlistModal, setPlaylistModal] = useState({ open: false, mode: 'create', track: null });
   const [confirmState, setConfirmState] = useState({
     open: false,
@@ -351,6 +353,7 @@ function MainApp({ user, setUser }) {
 
   const handleLogout = () => {
     localStorage.removeItem('sonic_token');
+    localStorage.removeItem('sonic_user');
     setUser(null);
     notify('Signed out');
   };
@@ -379,6 +382,7 @@ function MainApp({ user, setUser }) {
         onOpenUpload={() => setActiveView('upload')}
         user={user}
         onOpenAuth={() => setShowAuth(true)}
+        onOpenProfile={() => setShowProfile(true)}
         onLogout={handleLogout}
         jamRoom={jamRoom}
       />
@@ -424,6 +428,24 @@ function MainApp({ user, setUser }) {
             >
               <Radio size={14} />
               {jamRoom ? `Jam: ${jamRoom.code}` : 'Start Jam'}
+            </button>
+
+            {/* Mobile Profile / Sign In button */}
+            <button
+              onClick={() => (user ? setShowProfile(true) : setShowAuth(true))}
+              className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white border border-white/15 shrink-0 cursor-pointer overflow-hidden"
+              style={{ backgroundColor: user?.avatarColor || '#FA243C' }}
+              title={user ? 'Profile & Settings' : 'Sign In'}
+            >
+              {user ? (
+                user.avatarUrl ? (
+                  <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  (user.displayName || user.username || 'U')[0].toUpperCase()
+                )
+              ) : (
+                '?'
+              )}
             </button>
           </div>
         </header>
@@ -1002,9 +1024,19 @@ function MainApp({ user, setUser }) {
         isOpen={showAuth}
         onClose={() => setShowAuth(false)}
         onSuccess={(u) => {
+          localStorage.setItem('sonic_user', JSON.stringify(u));
           setUser(u);
           notify(`Welcome, ${u.displayName || u.username}!`);
         }}
+      />
+
+      <ProfileModal
+        isOpen={showProfile}
+        onClose={() => setShowProfile(false)}
+        user={user}
+        onUpdateUser={setUser}
+        onLogout={handleLogout}
+        onNotify={notify}
       />
 
       <ConfirmModal
@@ -1030,7 +1062,20 @@ function MainApp({ user, setUser }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const cached = localStorage.getItem('sonic_user');
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (user) {
+      localStorage.setItem('sonic_user', JSON.stringify(user));
+    }
+  }, [user]);
 
   useEffect(() => {
     // Handle Google OAuth2 redirect hash (#access_token=...)
@@ -1044,6 +1089,7 @@ export default function App() {
           .google({ accessToken })
           .then((data) => {
             localStorage.setItem('sonic_token', data.token);
+            localStorage.setItem('sonic_user', JSON.stringify(data.user));
             setUser(data.user);
           })
           .catch((err) => console.error('Google redirect login failed:', err));
@@ -1055,8 +1101,20 @@ export default function App() {
     if (token) {
       api.auth
         .me()
-        .then((res) => setUser(res.user))
-        .catch(() => localStorage.removeItem('sonic_token'));
+        .then((res) => {
+          localStorage.setItem('sonic_user', JSON.stringify(res.user));
+          setUser(res.user);
+        })
+        .catch(() => {
+          // Only clear on explicit 401 (handled in client.js); keep cached user on transient network wakeups
+          if (!localStorage.getItem('sonic_token')) {
+            localStorage.removeItem('sonic_user');
+            setUser(null);
+          }
+        });
+    } else {
+      localStorage.removeItem('sonic_user');
+      setUser(null);
     }
   }, []);
 

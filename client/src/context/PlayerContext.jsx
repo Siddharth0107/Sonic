@@ -130,22 +130,32 @@ export function PlayerProvider({ children, user }) {
     };
   }, [applyRoomState]);
 
-  // When user signs in on another device, auto-join any active Jam on that account
+  // When user signs in (or socket finishes connecting after user loads), auto-join any active Jam on that account
   useEffect(() => {
     const socket = socketRef.current;
-    if (!user?.id || !socket?.connected || jamRoom) return;
+    if (!user?.id || !socket || jamRoom) return;
     if (localStorage.getItem('sonic_jam_code')) return;
 
-    socket.emit('jam:find_active', { userId: user.id }, (found) => {
-      if (found?.ok && found.code) {
-        socket.emit('jam:join', { code: found.code, user }, (res) => {
-          if (res?.ok) {
-            localStorage.setItem('sonic_jam_code', res.room.code);
-            applyRoomState(res.room);
-          }
-        });
-      }
-    });
+    const findAndJoinActive = () => {
+      if (localStorage.getItem('sonic_jam_code')) return;
+      socket.emit('jam:find_active', { userId: user.id }, (found) => {
+        if (found?.ok && found.code) {
+          socket.emit('jam:join', { code: found.code, user }, (res) => {
+            if (res?.ok) {
+              localStorage.setItem('sonic_jam_code', res.room.code);
+              applyRoomState(res.room);
+            }
+          });
+        }
+      });
+    };
+
+    if (socket.connected) {
+      findAndJoinActive();
+    } else {
+      socket.once('connect', findAndJoinActive);
+      return () => socket.off('connect', findAndJoinActive);
+    }
   }, [user, jamRoom, applyRoomState]);
 
   // Load track into audio element (when audio) or pause audio when video

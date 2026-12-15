@@ -24,6 +24,7 @@ export default function Sidebar({
   onOpenUpload,
   user,
   onOpenAuth,
+  onOpenProfile,
   onLogout,
   jamRoom,
 }) {
@@ -147,7 +148,11 @@ export default function Sidebar({
         <div className="p-3 border-t border-white/10">
           {user ? (
             <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-white/5">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                onClick={onOpenProfile}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left hover:opacity-85 cursor-pointer"
+                title="Profile & Settings"
+              >
                 <div
                   className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
                   style={{ backgroundColor: user.avatarColor || '#FA243C' }}
@@ -156,9 +161,9 @@ export default function Sidebar({
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-medium truncate">{user.displayName || user.username}</p>
-                  <p className="text-[10px] text-white/45 truncate">Free Forever</p>
+                  <p className="text-[10px] text-white/45 truncate">Profile &amp; Settings</p>
                 </div>
-              </div>
+              </button>
               <button
                 onClick={onLogout}
                 title="Sign Out"

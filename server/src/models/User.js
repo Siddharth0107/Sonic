@@ -57,6 +57,7 @@ userSchema.methods.toSafeJSON = function () {
     displayName: this.displayName || this.username,
     avatarColor: this.avatarColor,
     avatarUrl: this.avatarUrl || '',
+    hasPassword: Boolean(this.passwordHash),
     likedTracks: this.likedTracks,
     createdAt: this.createdAt,
   };

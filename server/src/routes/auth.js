@@ -187,5 +187,54 @@ router.get('/me', requireAuth, async (req, res) => {
   res.json({ user: req.user.toSafeJSON() });
 });
 
+router.patch('/profile', requireAuth, async (req, res) => {
+  try {
+    const { username, displayName } = req.body;
+    if (username !== undefined) {
+      const clean = username.trim();
+      if (clean.length < 2 || clean.length > 32) {
+        return res.status(400).json({ error: 'Username must be 2-32 characters' });
+      }
+      const existing = await User.findOne({ username: clean, _id: { $ne: req.user._id } });
+      if (existing) {
+        return res.status(409).json({ error: 'Username is already taken' });
+      }
+      req.user.username = clean;
+    }
+    if (displayName !== undefined) {
+      req.user.displayName = displayName.trim();
+    }
+    await req.user.save();
+    res.json({ user: req.user.toSafeJSON() });
+  } catch (err) {
+    console.error('Update profile error:', err);
+    res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+router.patch('/password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!newPassword || newPassword.length < 4) {
+      return res.status(400).json({ error: 'New password must be at least 4 characters' });
+    }
+    if (req.user.passwordHash) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required' });
+      }
+      const valid = await bcrypt.compare(currentPassword, req.user.passwordHash);
+      if (!valid) {
+        return res.status(401).json({ error: 'Current password is incorrect' });
+      }
+    }
+    req.user.passwordHash = await bcrypt.hash(newPassword, 10);
+    await req.user.save();
+    res.json({ ok: true, hasPassword: true });
+  } catch (err) {
+    console.error('Update password error:', err);
+    res.status(500).json({ error: 'Failed to update password' });
+  }
+});
+
 export default router;
 

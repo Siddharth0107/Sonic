@@ -19,7 +19,7 @@ export function getTrackGradient(id = '') {
   return GRADIENTS[sum % GRADIENTS.length];
 }
 
-export async function shareLink({ title, text, url, onCopied }) {
+export async function shareLink({ title, text, url, copyText, onCopied }) {
   try {
     if (navigator.share) {
       await navigator.share({ title, text, url });
@@ -30,10 +30,10 @@ export async function shareLink({ title, text, url, onCopied }) {
   }
 
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(copyText || url);
     onCopied?.('Share link copied to clipboard!');
   } catch {
-    onCopied?.(url);
+    onCopied?.(copyText || url);
   }
 }
 
