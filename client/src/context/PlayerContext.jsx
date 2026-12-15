@@ -34,6 +34,14 @@ export function PlayerProvider({ children, user }) {
       .then((res) => {
         if (Array.isArray(res.tracks)) {
           libraryTracksRef.current = res.tracks;
+          setCurrentTrack((prev) => {
+            if (!prev) return prev;
+            const fresh = res.tracks.find((t) => t._id === prev._id);
+            if (fresh && !prev.captions?.length && fresh.captions?.length) {
+              return { ...prev, captions: fresh.captions, captionUrl: fresh.captionUrl };
+            }
+            return prev;
+          });
         }
       })
       .catch(() => {});
@@ -73,9 +81,26 @@ export function PlayerProvider({ children, user }) {
     if (roomState.syncPlayback && roomState.currentTrack) {
       isRemoteSyncRef.current = true;
       const incomingId = roomState.currentTrack._id;
+      const freshMatch = libraryTracksRef.current.find((t) => t._id === incomingId);
+      const enrichedTrack =
+        freshMatch && !roomState.currentTrack.captions?.length && freshMatch.captions?.length
+          ? {
+              ...roomState.currentTrack,
+              captions: freshMatch.captions,
+              captionUrl: freshMatch.captionUrl,
+            }
+          : roomState.currentTrack;
       const isSameTrack = Boolean(currentTrackIdRef.current && currentTrackIdRef.current === incomingId);
       currentTrackIdRef.current = incomingId;
-      setCurrentTrack((prev) => (prev && prev._id === incomingId ? prev : roomState.currentTrack));
+      setCurrentTrack((prev) => {
+        if (prev && prev._id === incomingId) {
+          if (!prev.captions?.length && enrichedTrack.captions?.length) {
+            return { ...prev, captions: enrichedTrack.captions, captionUrl: enrichedTrack.captionUrl };
+          }
+          return prev;
+        }
+        return enrichedTrack;
+      });
 
       const shouldPlay = Boolean(roomState.isPlaying);
       setIsPlaying(shouldPlay);
