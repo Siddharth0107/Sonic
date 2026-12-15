@@ -46,15 +46,15 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export default function VideoModal({ likedIds, onToggleLike }) {
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [captionsEnabled, setCaptionsEnabled] = useState(true);
-  const [localCaptionUrl, setLocalCaptionUrl] = useState('');
-  const [localCaptionName, setLocalCaptionName] = useState('');
-  const [hasTextTracks, setHasTextTracks] = useState(false);
+  const [selectedCaptionIdx, setSelectedCaptionIdx] = useState(0); // -1 = Off, 0+ = track index
+  const [localCaptions, setLocalCaptions] = useState([]); // [{ label, srclang, url }]
+  const [showCaptionMenu, setShowCaptionMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const captionInputRef = useRef(null);
+  const captionMenuRef = useRef(null);
   const playerContainerRef = useRef(null);
   const moreMenuRef = useRef(null);
 
@@ -81,28 +81,32 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     syncJamPlayback,
   } = usePlayer();
 
-  // Clear local subtitle blob when switching tracks
+  // Clear local subtitle blobs when switching tracks
   useEffect(() => {
-    setLocalCaptionUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return '';
+    setLocalCaptions((prev) => {
+      prev.forEach((c) => URL.revokeObjectURL(c.url));
+      return [];
     });
-    setLocalCaptionName('');
+    setSelectedCaptionIdx(0);
     setPlaybackRate(1);
     setShowMoreMenu(false);
+    setShowCaptionMenu(false);
   }, [currentTrack?._id]);
 
-  // Close 3-dot menu when clicking outside
+  // Close menus when clicking outside
   useEffect(() => {
-    if (!showMoreMenu) return;
+    if (!showMoreMenu && !showCaptionMenu) return;
     const onDown = (e) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
         setShowMoreMenu(false);
       }
+      if (captionMenuRef.current && !captionMenuRef.current.contains(e.target)) {
+        setShowCaptionMenu(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [showMoreMenu]);
+  }, [showMoreMenu, showCaptionMenu]);
 
   // Track fullscreen state
   useEffect(() => {
@@ -113,8 +117,18 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const activeCaptionSrc =
-    localCaptionUrl || (currentTrack?.captionUrl ? mediaUrl(currentTrack.captionUrl) : '');
+  const serverCaptions =
+    Array.isArray(currentTrack?.captions) && currentTrack.captions.length > 0
+      ? currentTrack.captions.map((c) => ({
+          label: c.label || 'Captions',
+          srclang: c.srclang || 'en',
+          url: mediaUrl(c.url),
+        }))
+      : currentTrack?.captionUrl
+      ? [{ label: 'English', srclang: 'en', url: mediaUrl(currentTrack.captionUrl) }]
+      : [];
+
+  const availableCaptions = [...serverCaptions, ...localCaptions];
 
   // Sync play/pause, volume & playbackRate
   useEffect(() => {
@@ -139,9 +153,8 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     if (!vid || !vid.textTracks) return;
     const syncTracks = () => {
       const tracks = vid.textTracks;
-      setHasTextTracks(tracks.length > 0 || Boolean(activeCaptionSrc));
       for (let i = 0; i < tracks.length; i++) {
-        tracks[i].mode = captionsEnabled ? (i === 0 ? 'showing' : 'hidden') : 'hidden';
+        tracks[i].mode = selectedCaptionIdx === i ? 'showing' : 'hidden';
       }
     };
     syncTracks();
@@ -149,7 +162,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     return () => {
       vid.textTracks?.removeEventListener?.('addtrack', syncTracks);
     };
-  }, [captionsEnabled, activeCaptionSrc, currentTrack?._id, videoElementRef]);
+  }, [selectedCaptionIdx, availableCaptions.length, currentTrack?._id, videoElementRef]);
 
   // Keyboard shortcuts when video modal is open
   useEffect(() => {
@@ -200,12 +213,12 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     const vtt = isSrt ? srtToVtt(text) : text;
     const blob = new Blob([vtt], { type: 'text/vtt' });
     const url = URL.createObjectURL(blob);
-    setLocalCaptionUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return url;
+    setLocalCaptions((prev) => {
+      const next = [...prev, { label: file.name, srclang: 'en', url }];
+      setSelectedCaptionIdx(serverCaptions.length + next.length - 1);
+      return next;
     });
-    setLocalCaptionName(file.name);
-    setCaptionsEnabled(true);
+    setShowCaptionMenu(false);
     e.target.value = '';
   };
 
@@ -363,16 +376,16 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             onEnded={handleNext}
             className="w-full h-full object-contain cursor-pointer"
           >
-            {activeCaptionSrc && (
+            {availableCaptions.map((cap, idx) => (
               <track
-                key={activeCaptionSrc}
+                key={`${cap.url}-${idx}`}
                 kind="subtitles"
-                src={activeCaptionSrc}
-                label={localCaptionName || 'Captions'}
-                srclang="en"
-                default={captionsEnabled}
+                src={cap.url}
+                label={cap.label}
+                srclang={cap.srclang || 'en'}
+                default={selectedCaptionIdx === idx}
               />
-            )}
+            ))}
           </video>
 
           {autoplayBlocked && isPlaying && (
@@ -456,22 +469,6 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             </div>
 
             <div className="flex items-center gap-2">
-              {(hasTextTracks || activeCaptionSrc) && (
-                <button
-                  type="button"
-                  onClick={() => setCaptionsEnabled((v) => !v)}
-                  className={`px-2.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                    captionsEnabled
-                      ? 'bg-[#FA243C]/25 text-[#FA243C] border border-[#FA243C]/40'
-                      : 'bg-white/10 text-white/70 hover:bg-white/20'
-                  }`}
-                  title={captionsEnabled ? 'Disable Captions' : 'Enable Captions'}
-                >
-                  <Captions size={14} />
-                  CC {captionsEnabled ? 'On' : 'Off'}
-                </button>
-              )}
-
               <input
                 ref={captionInputRef}
                 type="file"
@@ -479,18 +476,74 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                 onChange={handleLoadLocalCaption}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => captionInputRef.current?.click()}
-                className="px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
-                title="Load .vtt or .srt subtitle file"
-              >
-                <Upload size={13} />
-                <span className="hidden sm:inline">
-                  {localCaptionName ? 'Change CC' : 'Add .vtt/.srt'}
-                </span>
-                <span className="sm:hidden">CC File</span>
-              </button>
+
+              {/* Captions (CC) selector menu */}
+              <div className="relative" ref={captionMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowCaptionMenu((v) => !v)}
+                  className={`px-2.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                    selectedCaptionIdx >= 0 && availableCaptions.length > 0
+                      ? 'bg-[#FA243C]/25 text-[#FA243C] border border-[#FA243C]/40'
+                      : 'bg-white/10 text-white/80 hover:bg-white/20'
+                  }`}
+                  title="Captions / Subtitles"
+                >
+                  <Captions size={14} />
+                  <span>CC</span>
+                </button>
+
+                {showCaptionMenu && (
+                  <div className="absolute right-0 bottom-11 w-56 rounded-2xl bg-[#1c1c1e] border border-white/15 shadow-2xl p-1.5 z-50 text-xs text-white">
+                    <p className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-white/45 font-semibold">
+                      Captions
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCaptionIdx(-1);
+                        setShowCaptionMenu(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                        selectedCaptionIdx === -1
+                          ? 'bg-[#FA243C]/20 text-[#FA243C] font-medium'
+                          : 'hover:bg-white/10 text-white/85'
+                      }`}
+                    >
+                      <span>Off</span>
+                      {selectedCaptionIdx === -1 && <span>✓</span>}
+                    </button>
+
+                    {availableCaptions.map((cap, idx) => (
+                      <button
+                        key={`${cap.label}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCaptionIdx(idx);
+                          setShowCaptionMenu(false);
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                          selectedCaptionIdx === idx
+                            ? 'bg-[#FA243C]/20 text-[#FA243C] font-medium'
+                            : 'hover:bg-white/10 text-white/85'
+                        }`}
+                      >
+                        <span className="truncate">{cap.label}</span>
+                        {selectedCaptionIdx === idx && <span className="shrink-0 ml-2">✓</span>}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={() => captionInputRef.current?.click()}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left border-t border-white/10 mt-1 text-white/80 transition cursor-pointer"
+                    >
+                      <Upload size={13} />
+                      <span>Load .vtt / .srt file</span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"

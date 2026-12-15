@@ -65,6 +65,13 @@ const trackSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    captions: [
+      {
+        label: { type: String, default: 'Captions' },
+        srclang: { type: String, default: 'en' },
+        url: { type: String, required: true },
+      },
+    ],
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
