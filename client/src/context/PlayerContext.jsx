@@ -32,6 +32,41 @@ export function PlayerProvider({ children, user }) {
     return audioRef.current;
   }, [currentTrack]);
 
+  const applyRoomState = useCallback((roomState) => {
+    if (!roomState) return;
+    setJamRoom(roomState);
+    if (Array.isArray(roomState.queue)) {
+      setQueue(roomState.queue);
+    }
+    if (roomState.syncPlayback && roomState.currentTrack) {
+      isRemoteSyncRef.current = true;
+      setCurrentTrack((prev) => {
+        const same = prev && prev._id === roomState.currentTrack._id;
+        return same ? prev : roomState.currentTrack;
+      });
+      const shouldPlay = Boolean(roomState.isPlaying);
+      setIsPlaying(shouldPlay);
+
+      setTimeout(() => {
+        const el =
+          roomState.currentTrack.mediaType === 'video' && videoElementRef.current
+            ? videoElementRef.current
+            : audioRef.current;
+        if (el) {
+          if (Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
+            el.currentTime = roomState.position || 0;
+          }
+          if (shouldPlay && el.paused) {
+            el.play().catch(() => {});
+          } else if (!shouldPlay && !el.paused) {
+            el.pause();
+          }
+        }
+        isRemoteSyncRef.current = false;
+      }, 120);
+    }
+  }, []);
+
   // Connect Socket.io once & auto-rejoin persisted Jam on connect/reconnect
   useEffect(() => {
     const socket = io(API_ORIGIN || '/', { transports: ['websocket', 'polling'] });
@@ -42,7 +77,7 @@ export function PlayerProvider({ children, user }) {
       if (!savedCode) return;
       socket.emit('jam:join', { code: savedCode, user }, (res) => {
         if (res?.ok) {
-          setJamRoom(res.room);
+          applyRoomState(res.room);
         } else {
           localStorage.removeItem('sonic_jam_code');
           setJamRoom(null);
@@ -65,45 +100,13 @@ export function PlayerProvider({ children, user }) {
       setJamRoom(null);
     });
 
-    socket.on('jam:state', (roomState) => {
-      setJamRoom(roomState);
-      if (roomState.queue) {
-        setQueue(roomState.queue);
-      }
-      if (roomState.syncPlayback && roomState.currentTrack) {
-        isRemoteSyncRef.current = true;
-        setCurrentTrack((prev) => {
-          const same = prev && prev._id === roomState.currentTrack._id;
-          return same ? prev : roomState.currentTrack;
-        });
-        const shouldPlay = Boolean(roomState.isPlaying);
-        setIsPlaying(shouldPlay);
-
-        setTimeout(() => {
-          const el =
-            roomState.currentTrack.mediaType === 'video' && videoElementRef.current
-              ? videoElementRef.current
-              : audioRef.current;
-          if (el) {
-            if (Math.abs((el.currentTime || 0) - (roomState.position || 0)) > 2) {
-              el.currentTime = roomState.position || 0;
-            }
-            if (shouldPlay && el.paused) {
-              el.play().catch(() => {});
-            } else if (!shouldPlay && !el.paused) {
-              el.pause();
-            }
-          }
-          isRemoteSyncRef.current = false;
-        }, 120);
-      }
-    });
+    socket.on('jam:state', applyRoomState);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       socket.disconnect();
     };
-  }, []);
+  }, [applyRoomState]);
 
   // Load track into audio element (when audio) or pause audio when video
   useEffect(() => {
@@ -330,7 +333,7 @@ export function PlayerProvider({ children, user }) {
       socketRef.current?.emit('jam:join', { code, user }, (res) => {
         if (res?.ok) {
           localStorage.setItem('sonic_jam_code', res.room.code);
-          setJamRoom(res.room);
+          applyRoomState(res.room);
           resolve(res.room);
         } else {
           reject(new Error(res?.error || 'Jam not found'));

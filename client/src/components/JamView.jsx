@@ -129,28 +129,28 @@ export default function JamView({ allTracks, onNotify }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0 overflow-hidden">
       {/* Jam Header */}
-      <div className="apple-glass rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="apple-glass rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#30D158] animate-pulse" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#30D158] animate-pulse shrink-0" />
             <span className="text-xs font-semibold uppercase tracking-wider text-[#30D158]">
               Live Jam Active
             </span>
           </div>
-          <h2 className="text-2xl font-bold mt-1">{jamRoom.name}</h2>
-          <p className="text-xs text-white/55 mt-0.5">Hosted by {jamRoom.hostName}</p>
+          <h2 className="text-xl sm:text-2xl font-bold mt-1 truncate">{jamRoom.name}</h2>
+          <p className="text-xs text-white/55 mt-0.5 truncate">Hosted by {jamRoom.hostName}</p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             onClick={copyCode}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-mono font-semibold tracking-widest cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs sm:text-sm font-mono font-semibold tracking-widest cursor-pointer whitespace-nowrap shrink-0"
             title="Copy Jam Code"
           >
             {jamRoom.code}
-            {copied ? <Check size={15} className="text-[#30D158]" /> : <Copy size={15} />}
+            {copied ? <Check size={14} className="text-[#30D158]" /> : <Copy size={14} />}
           </button>
 
           <button
@@ -162,7 +162,7 @@ export default function JamView({ allTracks, onNotify }) {
                 onCopied: onNotify,
               })
             }
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#0A84FF] text-xs font-semibold cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#0A84FF] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             title="Share Jam Invite Link"
           >
             <Share2 size={14} />
@@ -171,7 +171,7 @@ export default function JamView({ allTracks, onNotify }) {
 
           <button
             onClick={leaveJam}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white/85 text-xs font-semibold cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white/85 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             title="Disconnect your device (Jam stays alive in DB)"
           >
             <LogOut size={14} />
@@ -180,7 +180,7 @@ export default function JamView({ allTracks, onNotify }) {
 
           <button
             onClick={endJam}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 text-[#FF453A] text-xs font-semibold cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 text-[#FF453A] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             title="Manually end this Jam for everyone"
           >
             End Jam
@@ -188,10 +188,10 @@ export default function JamView({ allTracks, onNotify }) {
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-5">
+      <div className="grid lg:grid-cols-3 gap-5 min-w-0">
         {/* Shared Queue + Quick Add */}
-        <div className="lg:col-span-2 space-y-5">
-          <div className="apple-glass rounded-3xl p-5">
+        <div className="lg:col-span-2 space-y-5 min-w-0">
+          <div className="apple-glass rounded-3xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <h3 className="text-base font-semibold mb-3">Shared Jam Queue ({jamRoom.queue.length})</h3>
             {jamRoom.queue.length === 0 ? (
               <p className="text-sm text-white/45 py-4">Queue is empty. Add tracks below!</p>
@@ -272,18 +272,18 @@ export default function JamView({ allTracks, onNotify }) {
           </div>
 
           {/* Add from Library */}
-          <div className="apple-glass rounded-3xl p-5">
+          <div className="apple-glass rounded-3xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <h3 className="text-sm font-semibold text-white/80 mb-3">Quick Add to Jam</h3>
-            <div className="grid sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+            <div className="grid sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1 min-w-0">
               {allTracks.map((track) => (
                 <button
                   key={track._id}
                   onClick={() => addToQueue(track)}
-                  className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white/4 hover:bg-white/10 text-left transition cursor-pointer"
+                  className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white/4 hover:bg-white/10 text-left transition cursor-pointer w-full min-w-0 overflow-hidden"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium truncate">{track.title}</p>
-                    <p className="text-[11px] text-white/45 truncate">{track.artist}</p>
+                    <p className="text-[11px] text-white/45 truncate">{track.artist || 'Single'}</p>
                   </div>
                   <Plus size={15} className="text-[#30D158] shrink-0" />
                 </button>
@@ -293,7 +293,7 @@ export default function JamView({ allTracks, onNotify }) {
         </div>
 
         {/* Participants & Live Chat */}
-        <div className="apple-glass rounded-3xl p-5 flex flex-col h-[460px]">
+        <div className="apple-glass rounded-3xl p-4 sm:p-5 flex flex-col h-[460px] min-w-0 overflow-hidden">
           <div className="flex items-center justify-between pb-3 border-b border-white/10">
             <span className="text-sm font-semibold flex items-center gap-2">
               <Users size={16} className="text-[#0A84FF]" />
