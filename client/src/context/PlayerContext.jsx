@@ -299,6 +299,7 @@ export function PlayerProvider({ children, user }) {
       api.tracks.recordPlay(track._id).catch(() => {});
 
       if (jamRoom && socketRef.current && !isRemoteSyncRef.current) {
+        setJamRoom((prev) => (prev ? { ...prev, currentTrack: track, isPlaying: true } : prev));
         socketRef.current.emit('jam:sync_playback', {
           code: jamRoom.code,
           currentTrack: track,
@@ -399,9 +400,16 @@ export function PlayerProvider({ children, user }) {
 
   const endJam = () => {
     if (!jamRoom) return;
-    localStorage.removeItem('sonic_jam_code');
-    socketRef.current?.emit('jam:end', { code: jamRoom.code });
-    setJamRoom(null);
+    socketRef.current?.emit(
+      'jam:end',
+      { code: jamRoom.code, userId: userRef.current?.id },
+      (res) => {
+        if (res?.ok) {
+          localStorage.removeItem('sonic_jam_code');
+          setJamRoom(null);
+        }
+      }
+    );
   };
 
   const sendJamChat = (text) => {

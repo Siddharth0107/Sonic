@@ -20,6 +20,19 @@ const serializeRoom = (doc, syncPlayback = false) => {
     livePosition = livePosition + elapsedSec;
   }
 
+  // Deduplicate participants by userId so same account on multiple tabs/devices counts as 1 listener
+  const uniqueParticipants = [];
+  const seenUserIds = new Set();
+  if (participantsMap) {
+    for (const p of participantsMap.values()) {
+      const key = String(p.userId || p.socketId);
+      if (!seenUserIds.has(key)) {
+        seenUserIds.add(key);
+        uniqueParticipants.push(p);
+      }
+    }
+  }
+
   return {
     code: doc.code,
     name: doc.name,
@@ -30,7 +43,7 @@ const serializeRoom = (doc, syncPlayback = false) => {
     position: livePosition,
     updatedAt: doc.updatedAt,
     queue: doc.queue || [],
-    participants: participantsMap ? Array.from(participantsMap.values()) : [],
+    participants: uniqueParticipants,
     messages: (doc.messages || []).slice(-40),
     isActive: doc.isActive,
     syncPlayback,
@@ -291,13 +304,26 @@ export function setupJamSocket(io) {
       currentRoomCode = null;
     };
 
-    // Explicitly end the Jam (only when user clicks "End Jam")
-    socket.on('jam:end', async ({ code }, callback) => {
+    // Explicitly end the Jam (only allowed for the host who created it)
+    socket.on('jam:end', async ({ code, userId }, callback) => {
       try {
         const normalized = (code || currentRoomCode || '').toUpperCase();
         if (!normalized) return;
 
-        await JamRoom.findOneAndUpdate({ code: normalized }, { $set: { isActive: false } });
+        const roomDoc = await JamRoom.findOne({ code: normalized, isActive: true });
+        if (!roomDoc) {
+          if (typeof callback === 'function') callback({ ok: false, error: 'Jam not found' });
+          return;
+        }
+        if (String(roomDoc.hostId) !== String(userId || socket.id)) {
+          if (typeof callback === 'function') {
+            callback({ ok: false, error: 'Only the Jam host can end this Jam' });
+          }
+          return;
+        }
+
+        roomDoc.isActive = false;
+        await roomDoc.save();
         roomParticipants.delete(normalized);
         io.to(normalized).emit('jam:ended', { code: normalized });
         currentRoomCode = null;

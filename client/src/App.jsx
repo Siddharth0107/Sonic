@@ -855,7 +855,7 @@ function MainApp({ user, setUser }) {
         )}
 
         {/* JAM VIEW */}
-        {activeView === 'jam' && <JamView allTracks={tracks} onNotify={notify} />}
+        {activeView === 'jam' && <JamView allTracks={tracks} user={user} onNotify={notify} />}
 
         {/* PLAYLIST DETAIL VIEW */}
         {activeView === 'playlist' && selectedPlaylist && (() => {

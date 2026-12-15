@@ -16,9 +16,10 @@ import { usePlayer } from '../context/PlayerContext';
 import { shareLink } from '../utils/format';
 import CoverArt from './CoverArt';
 
-export default function JamView({ allTracks, onNotify }) {
+export default function JamView({ allTracks, user, onNotify }) {
   const {
     jamRoom,
+    currentTrack,
     createJam,
     joinJam,
     leaveJam,
@@ -180,13 +181,15 @@ export default function JamView({ allTracks, onNotify }) {
             Leave
           </button>
 
-          <button
-            onClick={endJam}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 text-[#FF453A] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-            title="Manually end this Jam for everyone"
-          >
-            End Jam
-          </button>
+          {user && String(jamRoom.hostId) === String(user.id) && (
+            <button
+              onClick={endJam}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 text-[#FF453A] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              title="Manually end this Jam for everyone"
+            >
+              End Jam
+            </button>
+          )}
         </div>
       </div>
 
@@ -200,7 +203,8 @@ export default function JamView({ allTracks, onNotify }) {
             ) : (
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                 {jamRoom.queue.map((track, idx) => {
-                  const active = jamRoom.currentTrack?._id === track._id;
+                  const activeId = currentTrack?._id || jamRoom.currentTrack?._id;
+                  const active = activeId === track._id;
                   const isOver = overIdx === idx && dragIdx !== idx;
                   return (
                     <div
