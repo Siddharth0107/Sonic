@@ -15,9 +15,10 @@ const generateRoomCode = () => {
 const serializeRoom = (doc, syncPlayback = false, syncReason = 'state') => {
   const participantsMap = roomParticipants.get(doc.code);
   let livePosition = doc.position || 0;
-  const refTime = doc.playbackUpdatedAt || doc.updatedAt;
-  if (syncPlayback && doc.isPlaying && refTime) {
-    const elapsedSec = Math.max(0, (Date.now() - new Date(refTime).getTime()) / 1000);
+  // Only extrapolate elapsed time when a new participant joins mid-song;
+  // for live playback events, doc.position is already the exact timestamp.
+  if (syncReason === 'join' && doc.isPlaying && doc.playbackUpdatedAt) {
+    const elapsedSec = Math.max(0, (Date.now() - new Date(doc.playbackUpdatedAt).getTime()) / 1000);
     livePosition = livePosition + elapsedSec;
     if (doc.currentTrack?.duration > 0) {
       livePosition = Math.min(livePosition, doc.currentTrack.duration);
@@ -83,6 +84,7 @@ export function setupJamSocket(io) {
           currentTrack: initialTrack || null,
           isPlaying: Boolean(initialTrack),
           position: 0,
+          playbackUpdatedAt: new Date(),
           queue: initialTrack ? [initialTrack] : [],
           messages: [
             {

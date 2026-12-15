@@ -196,11 +196,16 @@ export async function streamFromDrive(rawId, req, res) {
         }
       );
 
-      res.writeHead(206, {
+      res.status(206).set({
         'Content-Range': `bytes ${start}-${end}/${fileSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': chunkSize,
         'Content-Type': contentType,
+      });
+      req.on('close', () => driveRes.data.destroy());
+      driveRes.data.on('error', () => {
+        if (!res.headersSent) res.status(500).end();
+        else res.end();
       });
       driveRes.data.pipe(res);
     } else if (fileSize > MAX_CHUNK_BYTES) {
@@ -213,11 +218,16 @@ export async function streamFromDrive(rawId, req, res) {
           headers: { Range: `bytes=0-${end}` },
         }
       );
-      res.writeHead(206, {
+      res.status(206).set({
         'Content-Range': `bytes 0-${end}/${fileSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': MAX_CHUNK_BYTES,
         'Content-Type': contentType,
+      });
+      req.on('close', () => driveRes.data.destroy());
+      driveRes.data.on('error', () => {
+        if (!res.headersSent) res.status(500).end();
+        else res.end();
       });
       driveRes.data.pipe(res);
     } else {
@@ -225,10 +235,15 @@ export async function streamFromDrive(rawId, req, res) {
         { fileId, alt: 'media' },
         { responseType: 'stream' }
       );
-      res.writeHead(200, {
+      res.status(200).set({
         ...(fileSize ? { 'Content-Length': fileSize } : {}),
         'Content-Type': contentType,
         'Accept-Ranges': 'bytes',
+      });
+      req.on('close', () => driveRes.data.destroy());
+      driveRes.data.on('error', () => {
+        if (!res.headersSent) res.status(500).end();
+        else res.end();
       });
       driveRes.data.pipe(res);
     }
