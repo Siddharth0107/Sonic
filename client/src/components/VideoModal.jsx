@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
-import { X, Heart, Radio } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Heart, Radio, Play } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { mediaUrl } from '../api/client';
 
 export default function VideoModal({ likedIds, onToggleLike }) {
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const {
     currentTrack,
     showVideoModal,
@@ -25,9 +26,13 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     if (!vid || !currentTrack || currentTrack.mediaType !== 'video') return;
     vid.volume = volume;
     if (isPlaying && vid.paused) {
-      vid.play().catch(() => {});
+      vid
+        .play()
+        .then(() => setAutoplayBlocked(false))
+        .catch(() => setAutoplayBlocked(true));
     } else if (!isPlaying && !vid.paused) {
       vid.pause();
+      setAutoplayBlocked(false);
     }
   }, [currentTrack, isPlaying, volume, videoElementRef]);
 
@@ -85,14 +90,23 @@ export default function VideoModal({ likedIds, onToggleLike }) {
           </div>
         </div>
 
-        <div className="bg-black aspect-video w-full">
+        <div className="bg-black aspect-video w-full relative">
           <video
             ref={videoElementRef}
             src={mediaUrl(currentTrack.fileUrl)}
             controls
             preload="metadata"
             playsInline
+            onCanPlay={(e) => {
+              if (isPlaying && e.currentTarget.paused) {
+                e.currentTarget
+                  .play()
+                  .then(() => setAutoplayBlocked(false))
+                  .catch(() => setAutoplayBlocked(true));
+              }
+            }}
             onPlay={(e) => {
+              setAutoplayBlocked(false);
               setIsPlaying(true);
               if (e.currentTarget.readyState >= 2) {
                 syncJamPlayback({ isPlaying: true, position: e.currentTarget.currentTime || 0 });
@@ -112,6 +126,20 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             onEnded={handleNext}
             className="w-full h-full object-contain"
           />
+          {autoplayBlocked && isPlaying && (
+            <button
+              type="button"
+              onClick={() => {
+                videoElementRef.current?.play().then(() => setAutoplayBlocked(false)).catch(() => {});
+              }}
+              className="absolute inset-0 bg-black/55 flex flex-col items-center justify-center gap-2 text-white cursor-pointer"
+            >
+              <span className="w-14 h-14 rounded-full bg-[#FA243C] flex items-center justify-center shadow-xl">
+                <Play size={24} fill="white" className="ml-1" />
+              </span>
+              <span className="text-xs font-medium text-white/85">Tap to Sync Video Playback</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
