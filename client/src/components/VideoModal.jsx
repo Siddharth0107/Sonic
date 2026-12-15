@@ -24,14 +24,16 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     const vid = videoElementRef.current;
     if (!vid || !currentTrack || currentTrack.mediaType !== 'video') return;
     vid.volume = volume;
-    if (isPlaying) {
+    if (isPlaying && vid.paused) {
       vid.play().catch(() => {});
-    } else {
+    } else if (!isPlaying && !vid.paused) {
       vid.pause();
     }
   }, [currentTrack, isPlaying, volume, videoElementRef]);
 
-  if (!showVideoModal || !currentTrack || currentTrack.mediaType !== 'video') {
+  // Keep <video> mounted while a video track is active so minimizing the popup
+  // continues background playback and reopening resumes seamlessly without resetting to 0:00.
+  if (!currentTrack || currentTrack.mediaType !== 'video') {
     return null;
   }
 
@@ -40,7 +42,9 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   return (
     <div
       onClick={() => setShowVideoModal(false)}
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-2xl flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-2xl flex items-center justify-center p-4 transition-opacity duration-200 ${
+        showVideoModal ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none -z-10'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -49,7 +53,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
           <div>
             <h3 className="text-base font-semibold text-white">{currentTrack.title}</h3>
-            <p className="text-xs text-white/55">{currentTrack.artist}</p>
+            <p className="text-xs text-white/55">{currentTrack.artist || 'Single'}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -74,6 +78,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             <button
               onClick={() => setShowVideoModal(false)}
               className="p-2 rounded-full bg-white/8 hover:bg-white/15 text-white/80 hover:text-white transition cursor-pointer"
+              title="Minimize (keep playing in background)"
             >
               <X size={18} />
             </button>
@@ -85,7 +90,6 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             ref={videoElementRef}
             src={mediaUrl(currentTrack.fileUrl)}
             controls
-            autoPlay
             playsInline
             onPlay={(e) => {
               setIsPlaying(true);
@@ -108,4 +112,3 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     </div>
   );
 }
-
