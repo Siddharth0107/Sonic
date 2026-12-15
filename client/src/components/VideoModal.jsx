@@ -17,6 +17,9 @@ import {
   Download,
   Gauge,
   PictureInPicture2,
+  MessageSquare,
+  Send,
+  PanelRightClose,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { mediaUrl } from '../api/client';
@@ -55,12 +58,17 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isHoveringControls, setIsHoveringControls] = useState(false);
+  const [showJamChat, setShowJamChat] = useState(false);
+  const [chatText, setChatText] = useState('');
+  const [hasUnreadChat, setHasUnreadChat] = useState(false);
 
   const captionInputRef = useRef(null);
   const captionMenuRef = useRef(null);
   const playerContainerRef = useRef(null);
   const moreMenuRef = useRef(null);
   const hideTimerRef = useRef(null);
+  const chatEndRef = useRef(null);
+  const lastMsgCountRef = useRef(0);
 
   const {
     currentTrack,
@@ -83,9 +91,11 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     addToQueue,
     jamRoom,
     syncJamPlayback,
+    sendJamChat,
   } = usePlayer();
 
   // Clear local subtitle blobs when switching tracks
+  // Track fullscreen state
   useEffect(() => {
     setLocalCaptions((prev) => {
       prev.forEach((c) => URL.revokeObjectURL(c.url));
@@ -99,6 +109,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   }, [currentTrack?._id]);
 
   // Close menus when clicking outside
+  // Track fullscreen state
   useEffect(() => {
     if (!showMoreMenu && !showCaptionMenu) return;
     const onDown = (e) => {
@@ -113,6 +124,34 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     return () => document.removeEventListener('mousedown', onDown);
   }, [showMoreMenu, showCaptionMenu]);
 
+  // Auto-scroll Jam Chat & track unread badge when collapsed
+  useEffect(() => {
+    const msgs = jamRoom?.messages || [];
+    if (msgs.length > lastMsgCountRef.current) {
+      const latest = msgs[msgs.length - 1];
+      if (!showJamChat && latest && !latest.system) {
+        setHasUnreadChat(true);
+      }
+      if (showJamChat) {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+    lastMsgCountRef.current = msgs.length;
+  }, [jamRoom?.messages, showJamChat]);
+
+  useEffect(() => {
+    if (showJamChat) {
+      setHasUnreadChat(false);
+      setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'auto' }), 50);
+    }
+  }, [showJamChat]);
+
+  const handleSendJamChat = (e) => {
+    e.preventDefault();
+    if (!chatText.trim()) return;
+    sendJamChat(chatText);
+    setChatText('');
+  };
   // Track fullscreen state
   useEffect(() => {
     const onFsChange = () => {
@@ -133,6 +172,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
     }
   };
 
+  // Track fullscreen state
   useEffect(() => {
     if (!showVideoModal) return;
     if (!isPlaying || isHoveringControls || showCaptionMenu || showMoreMenu) {
@@ -162,6 +202,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   const availableCaptions = [...serverCaptions, ...localCaptions];
 
   // Sync play/pause, volume & playbackRate
+  // Track fullscreen state
   useEffect(() => {
     const vid = videoElementRef.current;
     if (!vid || !currentTrack || currentTrack.mediaType !== 'video') return;
@@ -179,6 +220,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   }, [currentTrack, isPlaying, volume, playbackRate, videoElementRef]);
 
   // Sync caption track visibility & timing offset
+  // Track fullscreen state
   useEffect(() => {
     const vid = videoElementRef.current;
     if (!vid || !vid.textTracks) return;
@@ -211,6 +253,7 @@ export default function VideoModal({ likedIds, onToggleLike }) {
   }, [selectedCaptionIdx, captionOffset, availableCaptions.length, currentTrack?._id, videoElementRef]);
 
   // Keyboard shortcuts when video modal is open
+  // Track fullscreen state
   useEffect(() => {
     if (!showVideoModal || !currentTrack || currentTrack.mediaType !== 'video') return;
     const onKeyDown = (e) => {
@@ -340,13 +383,17 @@ export default function VideoModal({ likedIds, onToggleLike }) {
             setShowControls(false);
           }
         }}
-        className={`w-full max-w-4xl apple-glass-elevated overflow-hidden flex flex-col relative ${
-          isFullscreen ? 'rounded-none max-w-none h-full bg-black' : 'rounded-3xl'
+        className={`w-full apple-glass-elevated overflow-hidden flex flex-col md:flex-row relative ${
+          isFullscreen
+            ? 'rounded-none max-w-none h-full bg-black'
+            : showJamChat && jamRoom
+            ? 'max-w-6xl rounded-3xl'
+            : 'max-w-4xl rounded-3xl'
         } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
       >
         <div
           className={`bg-black w-full relative overflow-hidden ${
-            isFullscreen ? 'flex-1 min-h-0' : 'aspect-video'
+            isFullscreen ? 'flex-1 min-h-0' : 'aspect-video flex-1'
           } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
         >
           {/* Top info bar overlay (auto-hides with bottom bar) */}
@@ -384,6 +431,23 @@ export default function VideoModal({ likedIds, onToggleLike }) {
                   className={isLiked ? 'fill-[#FA243C] text-[#FA243C]' : 'text-white/85'}
                 />
               </button>
+              {jamRoom && (
+                <button
+                  type="button"
+                  onClick={() => setShowJamChat((v) => !v)}
+                  className={`relative p-2 rounded-full transition cursor-pointer ${
+                    showJamChat
+                      ? 'bg-[#0A84FF] text-white'
+                      : 'bg-black/40 hover:bg-white/20 text-white/85'
+                  }`}
+                  title={showJamChat ? 'Hide Jam Chat' : 'Show Jam Chat'}
+                >
+                  <MessageSquare size={18} />
+                  {hasUnreadChat && !showJamChat && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#FA243C]" />
+                  )}
+                </button>
+              )}
               {jamRoom && (
                 <button
                   onClick={() => addToQueue(currentTrack)}
@@ -737,6 +801,74 @@ export default function VideoModal({ likedIds, onToggleLike }) {
           </div>
           </div>
         </div>
+
+        {/* Collapsible YouTube-Live-Chat style Jam Chat sidebar */}
+        {jamRoom && showJamChat && (
+          <div className="w-full md:w-80 h-64 md:h-auto shrink-0 border-t md:border-t-0 md:border-l border-white/10 bg-[#111113] flex flex-col">
+            <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-[#30D158] animate-pulse shrink-0" />
+                <span className="text-xs font-semibold text-white truncate">Live Jam Chat</span>
+                <span className="text-[11px] text-white/45 shrink-0">
+                  ({jamRoom.participants?.length || 1})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowJamChat(false)}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white transition cursor-pointer"
+                title="Collapse Chat"
+              >
+                <PanelRightClose size={15} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2">
+              {(jamRoom.messages || []).length === 0 ? (
+                <p className="text-xs text-white/40 text-center py-6">
+                  Say hi to everyone in the Jam!
+                </p>
+              ) : (
+                (jamRoom.messages || []).map((m) =>
+                  m.system ? (
+                    <p key={m.id} className="text-[11px] text-center text-white/40 py-0.5">
+                      {m.text}
+                    </p>
+                  ) : (
+                    <div key={m.id} className="flex items-start gap-2 text-xs leading-snug">
+                      <span className="font-semibold text-[#0A84FF] shrink-0">
+                        {m.sender}:
+                      </span>
+                      <span className="text-white/90 break-words">{m.text}</span>
+                    </div>
+                  )
+                )
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form
+              onSubmit={handleSendJamChat}
+              className="p-2.5 border-t border-white/10 flex items-center gap-2 bg-black/30"
+            >
+              <input
+                type="text"
+                value={chatText}
+                onChange={(e) => setChatText(e.target.value)}
+                placeholder="Chat in Jam..."
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-white/8 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#0A84FF]"
+              />
+              <button
+                type="submit"
+                disabled={!chatText.trim()}
+                className="p-2 rounded-full bg-[#0A84FF] hover:bg-[#1e8eff] disabled:opacity-40 text-white transition cursor-pointer shrink-0"
+                title="Send"
+              >
+                <Send size={13} />
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );
